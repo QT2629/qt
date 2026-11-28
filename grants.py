@@ -146,8 +146,8 @@ def _fmt(v: list, lang: str) -> str:
     if mn is None and len(v) > 2:
         return f"{n} {word_}, {pct_text(v[2], lang)}"
     if mn is None:
-        return f"{n} {word_}" + (" (балл ЕНТ тізімде көрсетілмеген)" if kz else " (балл в списке не указан)")
-    return f"{n} {word_}, " + (f"{mn} бастап" if kz else f"от {mn}")
+        return f"{n} {word_}" + (" (балл тізімде көрсетілмеген)" if kz else " (балл в списке не указан)")
+    return f"{n} {word_}, " + (f"{mn} баллдан бастап" if kz else f"от {mn}")
 
 
 def quota_line(slug: str, gop: str, lang: str, limit: int = 6) -> str:

@@ -326,12 +326,28 @@ def summary(days: int = 7) -> str:
         errors = one(f"SELECT COUNT(*) FROM events WHERE {who} AND ts >= ? AND kind = 'error'", since)
         rows = conn.execute(f"SELECT DISTINCT user, substr(ts, 1, 10) FROM events WHERE {who}", args).fetchall()
         first_day = conn.execute("SELECT MIN(substr(ts, 1, 10)) FROM events").fetchone()[0]
+        # Воронка за всё время: сколько людей дошло до каждого шага (один человек считается один раз).
+        funnel = [total] + [one(f"SELECT COUNT(DISTINCT user) FROM events WHERE {who} AND kind = ?", kind)
+                            for kind in ("quiz_done", "chance", "ai")]
+        # Рост по дням: сколько новых людей пришло в каждый из последних дней (по первому событию человека).
+        new_by_day = dict(conn.execute(
+            f"SELECT day, COUNT(*) FROM (SELECT substr(MIN(ts), 1, 10) AS day FROM events WHERE {who} GROUP BY user) "
+            "GROUP BY day", args).fetchall())
     # «Вернулись»: из тех, кто пришёл раньше сегодняшнего дня, — те, кто был больше чем в один день.
     day_set: dict[str, set] = {}
     for user, day in rows:
         day_set.setdefault(user, set()).add(day)
     older = [d for d in day_set.values() if min(d) < today]
     back = sum(1 for d in older if len(d) > 1)
+
+    funnel_names = ("зашли", "прошли анкету", "посчитали шанс на грант", "задали вопрос ИИ")
+    funnel_lines = [f"{name}: {n:.0f}" + (f" ({n / funnel[0] * 100:.0f}%)" if i and funnel[0] else "")
+                    for i, (name, n) in enumerate(zip(funnel_names, funnel))]
+    day_counts = []
+    for i in range(days - 1, -1, -1):
+        day = (now - timedelta(days=i)).strftime("%Y-%m-%d")
+        day_counts.append((f"{day[8:10]}.{day[5:7]}", new_by_day.get(day, 0)))
+    growth_line = " · ".join(f"{d}: +{n}" for d, n in day_counts)
 
     warn = storage_warning()
     cost_line = f"Расходы на ИИ за {days} дней: ~${cost:.2f}" + (f" (~${cost / active:.3f} на человека)" if active else "")
@@ -351,6 +367,12 @@ def summary(days: int = 7) -> str:
         f"• посчитали шанс на грант: {chance:.0f}",
         f"• задали вопрос ИИ: {ai:.0f}",
         f"Заходили больше одного дня (из пришедших раньше сегодняшнего дня): {back} из {len(older)}",
+        "",
+        "Воронка (за всё время):",
+        "→ ".join(f"{line}\n" for line in funnel_lines).rstrip(),
+        "",
+        f"Новые люди по дням: {growth_line}",
+        "",
         cost_line,
     ]
     if errors or limit:
