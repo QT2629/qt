@@ -225,6 +225,12 @@ def _stems5(text: str) -> set[str]:
 _SAME = {"accou": "аудит", "бухга": "аудит", "юрисп": "право", "lawye": "право"}
 
 
+# Вузы, которые бот не показывает: по данным МНВО лишены лицензии (1, 35, 74) или это дубль другой записи (6 = 7, 9 = 45).
+# Проверка 29.11.2026: Akmeshit (id 1) — МОН 09.08.2021; Атырауский инженерно-гуманитарный институт (35) — МОН 05.04.2022;
+# Казахско-Русский международный университет (74) — закрыт в 2025 году.
+HIDDEN_UNIVERSITIES = {1, 6, 9, 35, 74}
+
+
 def _catalog_unis(unis: dict) -> dict[str, dict]:
     """Вузы из общего каталога. Для вузов с подробной справкой берём из каталога только
     предметы по курсам, цель программы и профессии — остальное остаётся из справки."""
@@ -234,6 +240,8 @@ def _catalog_unis(unis: dict) -> dict[str, dict]:
         data = json.load(f)
     out = {}
     for u in data["universities"]:
+        if u["id"] in HIDDEN_UNIVERSITIES:
+            continue
         progs = {p["code"]: p for p in u["programs"]}
         if u.get("existing") in unis:
             cur = unis[u["existing"]]
@@ -325,10 +333,10 @@ def price_text(p: dict, lang: str) -> str:
     if p["price_kzt"]:
         return money(p["price_kzt"]) + (" жылына" if lang == "kz" else " в год")
     if p.get("price_other"):
-        return p["price_other"] + (" (шамамен, ЖОО сайтынан нақтыла)" if lang == "kz" else " (ориентировочно, уточни на сайте вуза)")
+        return p["price_other"] + (" (шамамен, ЖОО сайтынан нақтылаңыз)" if lang == "kz" else " (ориентировочно, уточни на сайте вуза)")
     if p.get("price_hidden"):
-        return "бағасын ЖОО сайтынан нақтыла" if lang == "kz" else "стоимость уточни на сайте вуза"
-    return "бағасы нақтыланады" if lang == "kz" else "цена уточняется"
+        return "оқу ақысын ЖОО сайтынан нақтылаңыз" if lang == "kz" else "стоимость уточни на сайте вуза"
+    return "оқу ақысы нақтыланады" if lang == "kz" else "цена уточняется"
 
 
 def grants_word(n: int) -> str:
@@ -344,9 +352,9 @@ def grant_text(p: dict, lang: str) -> str:
         return ""
     kz = lang == "kz"
     gop = g["gop"].split()[0]
-    head = f"🏆 {'Мемлекеттік грант 2026' if kz else 'Госгрант 2026'} ({'топ' if kz else 'группа'} {gop}): "
+    head = f"🏆 {'2026 жылғы мемлекеттік грант' if kz else 'Госгрант 2026'} ({'топ' if kz else 'группа'} {gop}): "
     if g["count"]:
-        text = head + (f"ЖОО-ға {g['count']} грант, ең төменгі балл {g['min']} (ел бойынша {g['kz_min']} бастап)" if kz
+        text = head + (f"ЖОО-да {g['count']} грант, ең төменгі балл {g['min']} (ел бойынша — {g['kz_min']} баллдан бастап)" if kz
                        else f"{g['count']} {grants_word(g['count'])} в этот вуз, мин. балл {g['min']} "
                             f"(по стране от {g['kz_min']})")
     else:
@@ -354,9 +362,9 @@ def grant_text(p: dict, lang: str) -> str:
                        else f"в этот вуз грантов не было; по стране мин. балл {g['kz_min']}")
     extra = []
     if g.get("min_2025") is not None:
-        extra.append(f"2025 жылы ЖОО-ға {g['min_2025']} бастап" if kz else f"в 2025 году в этот вуз — от {g['min_2025']}")
+        extra.append(f"2025 жылы {g['min_2025']} баллдан бастап" if kz else f"в 2025 году в этот вуз — от {g['min_2025']}")
     if g.get("kz_rural_min") is not None:
-        extra.append(f"ауыл квотасы ел бойынша {g['kz_rural_min']} бастап" if kz else f"сельская квота по стране — от {g['kz_rural_min']}")
+        extra.append(f"ауыл квотасы ел бойынша {g['kz_rural_min']} баллдан бастап" if kz else f"сельская квота по стране — от {g['kz_rural_min']}")
     return text + ("; " + "; ".join(extra) if extra else "")
 
 
@@ -1102,7 +1110,7 @@ def uni_text(slug: str, lang: str) -> str:
     if u.get("rating"):
         facts.append(("Рейтинг: " if kz else "Рейтинг: ") + esc(u["rating"]))
     if u.get("website"):
-        facts.append(("🌐 Сайт: " if not kz else "🌐 Сайты: ") + u["website"])
+        facts.append(("🌐 Сайт: " if not kz else "🌐 Сайт: ") + u["website"])
     a = u.get("admissions") or {}
     if a.get("phones"):
         facts.append("📞 " + esc(", ".join(a["phones"])))
@@ -1110,7 +1118,7 @@ def uni_text(slug: str, lang: str) -> str:
     special_text = special.get("summary_kz" if kz else "summary") or special.get("summary") or ""
     special_block = ("🎓 " + b("Қабылдау ерекшелігі: " if kz else "Особый порядок поступления: ") + esc(special_text) + "\n\n") if special_text else ""
     return (f"🏛 {b(uni_name(slug, lang))}\n" + "\n".join(facts) + "\n\n" + f"{esc(u['notes'])}\n\n" + special_block + f"💰 {esc(u['price_note'])}\n\n"
-            + ("ҰБТ пәндеріңді таңда — бағдарламаларды көрсетемін:" if kz
+            + ("ҰБТ пәндеріңізді таңдаңыз — бағдарламаларды көрсетемін:" if kz
                else "Выбери свои предметы ЕНТ — покажу программы:"))
 
 
@@ -1130,7 +1138,7 @@ def ent_text(group: str, lang: str, page: int = 0, home: str | None = None) -> s
     for slug in shown:
         n = len(programs_in(slug, group))
         lines.append(f"• {b(UNIS[slug]['short'])}, {esc(UNIS[slug]['city'])} — {n} " + ("бағдарлама" if kz else programs_word(n)))
-    lines.append("\nЖОО-ны таңда:" if kz else "\nВыбери вуз:")
+    lines.append("\nЖОО-ны таңдаңыз:" if kz else "\nВыбери вуз:")
     return "\n".join(lines)
 
 
@@ -1140,15 +1148,15 @@ def group_text(slug: str, group: str, lang: str) -> str:
     items = []
     for p in programs_in(slug, group):
         g = p.get("grant_2026") or {}
-        grant = (f", грант 2026: {g['min']} бастап" if kz else f", грант 2026 от {g['min']}") if g.get("count") else ""
+        grant = (f", грант 2026: {g['min']} баллдан бастап" if kz else f", грант 2026 от {g['min']}") if g.get("count") else ""
         items.append((f"• {b(prog_name(p, lang))} — {esc(price_text(p, lang))}{grant}", f"• {b(prog_name(p, lang))}"))
-    tail = "\nТолығырақ білу үшін бағдарламаны бас." if kz else "\nНажми на программу, чтобы узнать подробнее."
+    tail = "\nТолығырақ білу үшін бағдарламаны басыңыз." if kz else "\nНажми на программу, чтобы узнать подробнее."
     full = "\n".join(lines + [x for x, _ in items] + [tail])
     if len(full) <= 3900:
         return full
     # Не помещается в одно сообщение Telegram — только названия; цена и грант — в карточке программы.
     short = lines + [y for _, y in items]
-    note = ("\nБағасы мен гранты — бағдарлама карточкасында." if kz else "\nЦена и грант — в карточке программы.")
+    note = ("\nОқу ақысы мен грант — бағдарлама карточкасында." if kz else "\nЦена и грант — в карточке программы.")
     text = "\n".join(short + [note, tail])
     while len(text) > 3900 and len(short) > 2:
         short.pop()
@@ -1178,14 +1186,14 @@ def program_card(key: str, lang: str, short: bool = False) -> str:
     if extra_facts:
         lines.append("📚 " + esc(" · ".join(extra_facts)))
     if p.get("not_in_reference"):
-        lines.append("⚠️ " + ("Бағдарлама ЖОО анықтамасында жоқ — 2026 жылғы қабылдауды комиссиядан нақтыла."
+        lines.append("⚠️ " + ("Бағдарлама ЖОО анықтамасында жоқ — 2026 жылғы қабылдауды комиссиядан нақтылаңыз."
                              if kz else "Программы нет в справке вуза — набор в 2026 году уточняй в приёмной."))
     if not p["open"]:
         lines.append("⚠️ " + b("2026 жылы бұл бағдарламаға қабылдау жоқ." if kz else "В 2026 году набора на эту программу нет."))
     else:
         ent = ENT_LABELS[p["ent_groups"][0]][lang] if p.get("ent_groups") and (kz or not p["ent_subjects"]) else p["ent_subjects"]
-        lines.append(("📝 ҰБТ: " if kz else "📝 ЕНТ: ") + b(ent or ("қабылдау комиссиясынан нақтыла" if kz else "уточнять в приёмной комиссии"))
-                     + ((" (ұқсас бағдарламалар бойынша — қабылдау комиссиясынан нақтыла)" if kz else
+        lines.append(("📝 ҰБТ: " if kz else "📝 ЕНТ: ") + b(ent or ("қабылдау комиссиясынан нақтылаңыз" if kz else "уточнять в приёмной комиссии"))
+                     + ((" (ұқсас бағдарламалар бойынша — қабылдау комиссиясынан нақтылаңыз)" if kz else
                          " (по похожим программам — уточни в приёмной)") if "ent_subjects" in p.get("inferred", []) else ""))
         lines.append("💰 " + b(price_text(p, lang)))
         if p.get("grant_2026"):
@@ -1215,7 +1223,7 @@ def program_card(key: str, lang: str, short: bool = False) -> str:
     if extra.get("practice"):
         lines.append("\n" + b("Практика:") + " " + esc(extra["practice"]))
     if p.get("outcomes"):
-        lines.append("\n" + b("Не үйренесің:" if kz else "Чему научишься:"))
+        lines.append("\n" + b("Нені үйренесіз:" if kz else "Чему научишься:"))
         lines += [f"• {esc(x if len(x) <= 160 else x[:160].rsplit(' ', 1)[0] + '…')}" for x in p["outcomes"][:3]]
     if p.get("careers"):
         lines.append("\n" + b("Кім болып жұмыс істейді:" if kz else "Кем работают:") + " " + esc(", ".join(p["careers"])))
@@ -1224,10 +1232,10 @@ def program_card(key: str, lang: str, short: bool = False) -> str:
     if extra.get("note"):
         lines.append("\nℹ️ " + esc(extra["note"]))
     if UNIS[slug].get("catalog"):
-        lines.append("\nℹ️ " + ("Құны мен шарттарын ЖОО сайтынан немесе қабылдау комиссиясынан нақтыла."
+        lines.append("\nℹ️ " + ("Оқу ақысы мен шарттарын ЖОО сайтынан немесе қабылдау комиссиясынан нақтылаңыз."
                                if kz else "Стоимость и условия уточняй на сайте вуза или в приёмной комиссии."))
     else:
-        lines.append("\nℹ️ " + ("Деректер бағдар ретінде берілген — ЖОО қабылдау комиссиясынан нақтыла." if kz
+        lines.append("\nℹ️ " + ("Деректер бағдар ретінде берілген — ЖОО қабылдау комиссиясынан нақтылаңыз." if kz
                                else "Данные ориентировочные — уточняй в приёмной комиссии вуза."))
     if UNIS[slug].get("dorm"):   # общежитие: поле dorm в university.json (текст: есть ли, сколько стоит)
         lines.append("\n🏠 " + b("Жатақхана:" if kz else "Общежитие:") + " " + esc(str(UNIS[slug]["dorm"])))
@@ -1240,7 +1248,7 @@ def link_line(key: str, lang: str) -> str:
     slug, code = key.split(":")
     ln = links(slug, code)
     if ln.get("program"):
-        return ("🔗 Бағдарлама сайтта: " if lang == "kz" else "🔗 Программа на сайте вуза: ") + ln["program"]
+        return ("🔗 Бағдарлама ЖОО сайтында: " if lang == "kz" else "🔗 Программа на сайте вуза: ") + ln["program"]
     if ln.get("bachelor_list"):
         return ("🔗 ЖОО сайтындағы бағдарламалар тізімі: " if lang == "kz" else "🔗 Список программ на сайте вуза: ") + ln["bachelor_list"]
     return ("🌐 ЖОО сайты: " if lang == "kz" else "🌐 Сайт вуза: ") + ln.get("site", "")
@@ -1274,7 +1282,7 @@ def quota_chances(group: str, score: int, lang: str, quotas: list[str], city: st
     if not cats:
         return []
     names = ", ".join(grants.label(q, lang).replace("квота: ", "") for q in quotas)
-    lines = ["\n🎟 " + b(f"Сенің квоталарың мен мақсатты конкурстар бойынша ({esc(names)}), ел бойынша:" if kz
+    lines = ["\n🎟 " + b(f"Сіздің квоталарыңыз бен мақсатты конкурстар бойынша ({esc(names)}), ел бойынша:" if kz
                          else f"По твоим квотам и целевым конкурсам ({esc(names)}), по всей стране:")]
     for gop in sorted(gop_stats(group)):
         code = gop.split()[0]
@@ -1293,14 +1301,14 @@ def quota_chances(group: str, score: int, lang: str, quotas: list[str], city: st
                                (" (балл көрсетілмеген)" if kz else " (балл в списке не указан)")))
             elif year == "2026":
                 mark = "✅" if score >= mn else "🟡"
-                rows.append(f"{mark} {year}: {what} — " + (f"{mn} бастап" if kz else f"от {mn}")
+                rows.append(f"{mark} {year}: {what} — " + (f"{mn} баллдан бастап" if kz else f"от {mn}")
                             + ("" if score >= mn else (f", {mn - score} балл жетпейді" if kz else f", не хватает {mn - score}")))
             else:
-                rows.append(f"{year}: " + (f"{what} — " if cat != first else "") + (f"{mn} бастап" if kz else f"от {mn}"))
+                rows.append(f"{year}: " + (f"{what} — " if cat != first else "") + (f"{mn} баллдан бастап" if kz else f"от {mn}"))
         if rows:
             lines.append(f"• {b(code)}: " + " · ".join(rows))
     if len(lines) > 1 and "s" in quotas:
-        lines.append("ℹ️ " + ("Колледжден кейін конкурс бөлек: баллыңды жоғарыдағы жалпы конкурспен емес, осы блокпен салыстыр."
+        lines.append("ℹ️ " + ("Колледжден кейін конкурс бөлек: баллыңызды жоғарыдағы жалпы конкурспен емес, осы блокпен салыстырыңыз."
                               if kz else "После колледжа конкурс отдельный: сравнивай свой балл с этим блоком, а не с общим конкурсом выше."))
     return lines if len(lines) > 1 else []
 
@@ -1321,8 +1329,8 @@ def ped_line(gop: str, score: int, lang: str) -> str:
         return ""
     n, low = ped[0], ped[1]
     if lang == "kz":
-        tail = "сенің балың жетеді" if score >= low else f"{low - score} балл жетпейді"
-        return f"   🎓 бірақ педагогтерге арналған мақсатты мемлекеттік тапсырыс бар: {low} бастап ({n} грант) — {tail}"
+        tail = "баллыңыз жетеді" if score >= low else f"{low - score} балл жетпейді"
+        return f"   🎓 бірақ педагогтерге арналған мақсатты мемлекеттік тапсырыс бар: {low} баллдан бастап ({n} грант) — {tail}"
     tail = "по цифрам 2026 твой балл подходит" if score >= low else f"не хватает {low - score}"
     return f"   🎓 но есть целевой госзаказ на педагогов: от {low} ({n} {grants.word(n)}) — {tail}"
 
@@ -1332,7 +1340,7 @@ def grant_chances(group: str, score: int, lang: str, home: str | None = None, qu
     """Ответ калькулятора «Шанс на грант» (по данным 2026 года, общий конкурс; если указаны квоты — и по ним)."""
     kz = lang == "kz"
     stats = sorted(gop_stats(group).items(), key=lambda kv: kv[1]["kz_min"])
-    lines = [f"🎯 {'Баллың' if kz else 'Твой балл'}: {b(score)} · {b(ENT_LABELS[group][lang])}",
+    lines = [f"🎯 {'Баллыңыз' if kz else 'Твой балл'}: {b(score)} · {b(ENT_LABELS[group][lang])}",
              "2026 жылғы грант нәтижелері бойынша (жалпы конкурс, квотасыз):\n" if kz
              else "По итогам грантов 2026 года (общий конкурс, без квот):\n"]
     yes, no = [], []
@@ -1343,7 +1351,7 @@ def grant_chances(group: str, score: int, lang: str, home: str | None = None, qu
     if yes:
         lines.append("✅ " + b("Осы баллмен грант берілген топтар:" if kz else "С таким баллом давали грант по группам:"))
         for gop, st in yes:
-            lines.append(f"\n{b(gop)} — " + (f"ел бойынша {st['kz_min']} бастап" if kz else f"по стране от {st['kz_min']}"))
+            lines.append(f"\n{b(gop)} — " + (f"ел бойынша {st['kz_min']} баллдан бастап" if kz else f"по стране от {st['kz_min']}"))
             ok, near, none = [], [], []
             for slug in ordered(list(st["programs"]), home):
                 u = st["unis"].get(slug)
@@ -1352,13 +1360,13 @@ def grant_chances(group: str, score: int, lang: str, home: str | None = None, qu
                     margin = score - u["min"]
                     if margin < GRANT_MARGIN:   # на самой границе: порог — это минимум прошлого года, а не гарантия
                         thin = True
-                        ok.append(f"🟠 {short}: " + (f"{u['min']} бастап ({u['count']} грант) — қоры тек {margin} балл" if kz
+                        ok.append(f"🟠 {short}: " + (f"{u['min']} баллдан бастап ({u['count']} грант) — қоры тек {margin} балл" if kz
                                                     else f"от {u['min']} (грантов: {u['count']}) — запас всего {margin}"))
                     else:
-                        ok.append(f"✅ {short}: " + (f"{u['min']} бастап ({u['count']} грант)" if kz else f"от {u['min']} (грантов: {u['count']})"))
+                        ok.append(f"✅ {short}: " + (f"{u['min']} баллдан бастап ({u['count']} грант)" if kz else f"от {u['min']} (грантов: {u['count']})"))
                 elif u:
                     gap = u["min"] - score
-                    near.append(f"🟡 {short}: " + (f"{u['min']} бастап — {gap} балл жетпейді" if kz
+                    near.append(f"🟡 {short}: " + (f"{u['min']} баллдан бастап — {gap} балл жетпейді" if kz
                                                   else f"от {u['min']} — не хватает {gap}"))
                 else:
                     none.append(slug)
@@ -1375,7 +1383,7 @@ def grant_chances(group: str, score: int, lang: str, home: str | None = None, qu
         lines.append("\n❌ " + b("Әзірге жетпейді:" if kz else "Пока не хватает:"))
         for gop, st in no:
             gap = st["kz_min"] - score
-            lines.append(f"• {b(gop)} — " + (f"{st['kz_min']} бастап ({gap} балл жетпейді)" if kz
+            lines.append(f"• {b(gop)} — " + (f"{st['kz_min']} баллдан бастап ({gap} балл жетпейді)" if kz
                                           else f"от {st['kz_min']} (не хватает {gap})"))
             if hint := ped_line(gop, score, lang):
                 lines.append(hint)
@@ -1385,7 +1393,7 @@ def grant_chances(group: str, score: int, lang: str, home: str | None = None, qu
         lines.append("\n🎯 " + (f"Жақын мақсат: {b(goal_gop)} — тағы +{goal} балл" if kz
                                 else f"Ближайшая цель: {b(goal_gop)} — ещё +{goal} {balls_word(goal)}. Добирай на профильных предметах: там больше всего баллов."))
     if ped_shown:
-        lines.append("\n🎓 " + ("Педагогтерге арналған мақсатты тапсырыс — бөлек конкурс. Шарттарын қабылдау комиссиясынан нақтыла: "
+        lines.append("\n🎓 " + ("Педагогтерге арналған мақсатты тапсырыс — бөлек конкурс. Шарттарын қабылдау комиссиясынан нақтылаңыз: "
                                 "педагогикалық мамандықтарға ҰБТ-дан кемінде 75 балл, арнайы емтихан («рұқсат» немесе «рұқсат етілмейді») "
                                 "және мемлекеттік грант бойынша кемінде 3 жыл жұмыс өтеу керек." if kz
                                 else "Целевой госзаказ на педагогов — отдельный конкурс. Условия уточни в приёмной комиссии: "
@@ -1395,18 +1403,18 @@ def grant_chances(group: str, score: int, lang: str, home: str | None = None, qu
         lines.append("Бұл пәндер бойынша грант деректері жоқ." if kz else "По этим предметам данных о грантах нет.")
     lines += quota_chances(group, score, lang, quotas or [], city)
     lines.append("\nℹ️ " + (
-        "Грант ЖОО-ға емес, топқа беріледі: топ бойынша өтсең, кез келген ЖОО-ны таңдауға болады, бірақ танымал ЖОО-ға "
-        "балл жоғарырақ. Бұл 2026 жылғы деректер — келесі жылы шекті балл өзгереді, кепілдік емес. "
+        "Грант ЖОО-ға емес, топқа беріледі: топ бойынша өтсеңіз, кез келген ЖОО-ны таңдауға болады, бірақ танымал ЖОО-ға "
+        "балл жоғарырақ қажет. Бұл 2026 жылғы деректер — келесі жылы шекті балл өзгереді, кепілдік емес. "
         + ("Квотаны грантқа өтініш бергенде құжатпен растау керек." if quotas else
-           "Ауыл квотасы не басқа квота болса, мүмкіндік жоғарырақ — оны «👤 Менің профилім» бөлімінде белгіле.") if kz else
+           "Ауыл квотасы не басқа квота болса, мүмкіндік жоғарырақ — оны «👤 Менің профилім» бөлімінде белгілеңіз.") if kz else
         "Грант дают на группу программ, а не на вуз: прошёл по группе — выбираешь любой вуз, но в популярные вузы нужен балл выше. "
         "Это данные 2026 года, не гарантия: в следующем году границы будут другими. "
         + ("Квоту нужно подтвердить документами при подаче заявления на грант." if quotas else
            "С сельской квотой или другой квотой шансы выше — отметь свою квоту в «👤 Мой профиль».")))
     if home:
-        lines.append("📍 " + ("Алдымен — сенің қалаңның ЖОО-лары." if kz else "Сначала — вузы твоего города."))
+        lines.append("📍 " + ("Алдымен — сіздің қалаңыздағы ЖОО-лар." if kz else "Сначала — вузы твоего города."))
     if thin:
-        lines.append("\n🟠 " + ("Баллың өткен жылғы шекке өте жақын — қосалқы ЖОО-лар мен ақылы бөлімді де ұмытпа." if kz
+        lines.append("\n🟠 " + ("Баллыңыз өткен жылғы шекке өте жақын — қосалқы ЖОО-лар мен ақылы бөлімді де ұмытпаңыз." if kz
                               else "Твой балл почти на границе прошлого года — подай заявления и в запасные вузы, и на платное."))
     lines.append("🗓 " + (f"Деректер: {config.DATA_AS_OF_KZ}" if kz else f"Данные на {config.DATA_AS_OF}"))
     lines.append("✅ — " + ("ЖОО-ға осындай баллмен грант берілген (қормен)" if kz else "в этот вуз с таким баллом брали (с запасом)") + " · 🟠 — "
@@ -1419,8 +1427,8 @@ def contacts_text(lang: str, slugs: list[str] | None = None) -> str:
     """Контакты приёмных комиссий: вузов, о которых шла речь, или вузов города человека."""
     kz = lang == "kz"
     if not slugs:
-        return ("☎️ Базада 120 ЖОО бар. Қай ЖОО-ның қабылдау комиссиясы керек екенін жаз, мысалы: «ҚазҰУ байланыстары» — "
-                "немесе профильде қалаңды көрсет, сонда сол қаланың ЖОО-ларын көрсетемін." if kz else
+        return ("☎️ Дерекқорда 120 ЖОО бар. Қай ЖОО-ның қабылдау комиссиясы керек екенін жазыңыз, мысалы: «ҚазҰУ байланыстары» — "
+                "немесе профильде қалаңызды көрсетіңіз, сонда сол қаланың ЖОО-ларын көрсетемін." if kz else
                 "☎️ В базе 120 вузов. Напиши, чья приёмная комиссия нужна, например: «контакты КазНУ» — "
                 "или укажи город в профиле, и я покажу вузы твоего города.")
     lines = [b("☎️ ЖОО қабылдау комиссиялары:" if kz else "☎️ Приёмные комиссии вузов:")]
@@ -1437,7 +1445,7 @@ def contacts_text(lang: str, slugs: list[str] | None = None) -> str:
         if a.get("url") or u.get("website"):
             block.append(f"🌐 {a.get('url') or u.get('website', '')}")
         lines.append("\n".join(block))
-    lines.append("\nҚұжат тапсырар алдында байланыстарды ЖОО сайтынан тексер." if kz
+    lines.append("\nҚұжат тапсырар алдында байланыстарды ЖОО сайтынан тексеріңіз." if kz
                  else "\nПеред подачей документов сверь контакты на сайте вуза.")
     return "\n".join(lines)
 

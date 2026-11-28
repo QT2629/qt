@@ -58,6 +58,7 @@ logging.basicConfig(
 # HTTP-библиотеки пишут в лог каждый запрос — это шумно, приглушаем.
 logging.getLogger("httpx").setLevel(logging.WARNING)
 logging.getLogger("httpx2").setLevel(logging.WARNING)
+logging.getLogger("google_genai").setLevel(logging.WARNING)  # без строки «AFC is enabled…» на каждый вопрос
 logger = logging.getLogger("pro4u")
 
 # Постоянная часть базы знаний загружается один раз при запуске.
