@@ -89,7 +89,7 @@ def important(checked_on=None) -> str:
     date = f" Дата проверки данных вуза: {esc(fmt_date(checked_on))}." if checked_on else ""
     return (
         '<aside class="card note" aria-labelledby="imp"><h2 id="imp">Важно</h2>'
-        "<p>Данные взяты из справок вузов и официальных списков грантов МНВО РК. Правила приёма меняются каждый год: "
+        "<p>Правила приёма меняются каждый год: "
         "сроки, цены и документы обязательно уточняйте в приёмной комиссии вуза."
         f"{date}</p></aside>"
     )
