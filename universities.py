@@ -239,7 +239,7 @@ _SAME = {"accou": "аудит", "бухга": "аудит", "юрисп": "пр�
 # Вузы, которые бот не показывает: по данным МНВО лишены лицензии (1, 35, 74) или это дубль другой записи (6 = 7, 9 = 45).
 # Проверка 29.11.2026: Akmeshit (id 1) — МОН 09.08.2021; Атырауский инженерно-гуманитарный институт (35) — МОН 05.04.2022;
 # Казахско-Русский международный университет (74) — закрыт в 2025 году.
-HIDDEN_UNIVERSITIES = {1, 6, 9, 18, 35, 74}
+HIDDEN_UNIVERSITIES = {1, 6, 9, 12, 18, 35, 41, 74, 93}
 # Папки без приёма на бакалавриат или без подтверждённых программ и правил (проверка 29.11.2026).
 HIDDEN_SLUGS = {"asu_shymkent"}
 
@@ -546,6 +546,18 @@ def _apply_official_links() -> None:
             adm["phones"] = v["phones"]
         if v.get("email"):
             adm["email"] = v["email"]
+        for field in ("address", "hours"):  # проверенный адрес и часы приёма
+            if v.get(field):
+                adm[field] = v[field]
+        for field in ("notes", "price_note", "dorm"):  # проверенные тексты о вузе (без упоминаний источников)
+            if v.get(field):
+                u[field] = v[field]
+        if v.get("name_ru"):
+            u["name_ru"] = u["name_kz"] = v["name_ru"]
+            if v.get("short"):
+                u["short"] = v["short"]
+        if v.get("aliases"):
+            u["aliases"] = list(dict.fromkeys(u.get("aliases", []) + [a.lower() for a in v["aliases"]]))
         hide_prices = bool(v.get("price_audited")) and bool(u.get("catalog"))
         for code, prog in u["programs"].items():
             o = data.get("programs", {}).get(f"{slug}:{code}") or {}
