@@ -284,14 +284,46 @@ def program_page(base: str, u: dict, p: dict) -> str:
     return page(base, f"{p['name_ru']} — {u['short']}", desc, "\n".join(b for b in body if b))
 
 
+_RU_LAT = dict(zip("абвгдеёжзийклмнопрстуфхцчшщъыьэюяқұүңөәіһ", ["a", "b", "v", "g", "d", "e", "e", "zh", "z", "i", "y", "k", "l", "m", "n", "o", "p", "r", "s", "t", "u", "f", "kh", "ts", "ch", "sh", "sh", "", "y", "", "e", "yu", "ya", "q", "u", "u", "n", "o", "a", "i", "h"]))
+_LAT_RU = {"a": "а", "b": "б", "c": "с", "d": "д", "e": "е", "f": "ф", "g": "г", "h": "х", "i": "и", "j": "ж", "k": "к", "l": "л",
+           "m": "м", "n": "н", "o": "о", "p": "п", "q": "к", "r": "р", "s": "с", "t": "т", "u": "у", "v": "в", "w": "в", "x": "кс",
+           "y": "й", "z": "з"}
+
+
+def _translit(word: str) -> str:
+    """Латиница ↔ кириллица по звучанию: «КБТУ» находится и по «kbtu», «AITU» — по «аиту»."""
+    low = word.lower()
+    if re.search(r"[а-яёәғқңөұүһі]", low):
+        return "".join(_RU_LAT.get(ch, ch) for ch in low)
+    return "".join(_LAT_RU.get(ch, ch) for ch in low)
+
+
+def alt_names(u: dict) -> list[str]:
+    """Другие названия вуза для поиска: сокращения, прежние названия, перевод и транслитерация."""
+    names = {a.lower() for a in (u.get("aliases") or []) if a}
+    try:
+        names |= {ab.lower() for ab, _caps, _slug in U._abbr_list(u["slug"], u) if len(ab) >= 3}
+    except Exception:  # нет таблицы сокращений — ищем по остальным названиям
+        pass
+    for k in ("name_kz", "name_en"):
+        if u.get(k):
+            names.add(str(u[k]).lower())
+    for n in list(names):
+        if len(n) <= 40:
+            names.add(_translit(n))
+    names -= {(u.get("short") or "").lower(), (u.get("name_ru") or "").lower(), ""}
+    return sorted(names)[:40]
+
+
 def home_page(base: str, unis: list[dict], n_prog: int) -> str:
     items = "".join(
         f"<li><a href=\"{esc(base)}/vuz/{esc(u['slug'])}/\">{esc(u['short'])}</a> <span class='muted'>"
         f"{esc(u['city'])} · {len(open_programs(u))}</span></li>" for u in unis)
-    body = (f"<h1>Вузы Казахстана: программы, гранты, поступление</h1>"
-            f"<p class='lead'>{len(unis)} вузов и {n_prog} программ бакалавриата. Вузы показаны на равных, по алфавиту.</p>"
+    body = (f"<section class='hero'><h1>Найдите вуз и специальность</h1>"
+            f"<p class='lead'>Введите название вуза (можно сокращением: КБТУ, КазНУ, AITU), город или специальность. "
+            f"В карточке вуза: программы, цены, гранты и как поступить.</p></section>"
             f"<div id=\"search-root\"></div>"
-            f"<section id='static-list'><h2>Все вузы по алфавиту</h2><ul class='ulist'>{items}</ul></section>"
+            f"<section id='static-list'><h2>Все вузы по алфавиту ({len(unis)})</h2><ul class='ulist'>{items}</ul></section>"
             f"<p>{tg_button()}</p>")
     head = (f'<link rel="stylesheet" href="{esc(base)}/static/search.css">\n')
     end = f'<script src="{esc(base)}/static/search.js" defer></script>\n'
@@ -380,7 +412,7 @@ def main():
         write(out / "vuz" / u["slug"] / "index.html", uni_page(base, u, progs)); count += 1
         seen = {}
         entry = {"slug": u["slug"], "short": u["short"], "name": u["name_ru"], "city": u["city"],
-                 "type": u.get("type") or "", "special": bool(u.get("admission_special")),
+                 "type": u.get("type") or "", "special": bool(u.get("admission_special")), "alt": alt_names(u),
                  "url": f"vuz/{u['slug']}/", "programs": []}
         for p in progs:
             k = pid(p["code"])
