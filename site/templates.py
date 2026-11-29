@@ -112,7 +112,7 @@ def page(base: str, title: str, description: str, body: str, *, head_extra: str 
 <a class="skip" href="#main">К содержимому</a>
 <header class="site-header"><div class="wrap">
 <a class="brand" href="{b}/">Pro4U <span>— вузы Казахстана</span></a>
-<nav class="topnav" aria-label="Разделы"><a href="{b}/osobyi-priem/">Особый приём</a><a href="{b}/moe/">Избранное</a><a href="{b}/o-proekte/">О проекте</a><span id="who" class="who" hidden></span></nav>
+<nav class="topnav" aria-label="Разделы"><a href="{b}/">Все вузы</a><a href="{b}/osobyi-priem/">Особый приём</a><a href="{b}/moe/">Избранное</a><a href="{b}/o-proekte/">О проекте</a><span id="who" class="who" hidden></span></nav>
 </div></header>
 <main id="main" class="wrap">
 {body}

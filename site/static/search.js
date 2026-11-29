@@ -73,7 +73,8 @@
       return String(a.short || '').localeCompare(String(b.short || ''), 'ru');
     });
     unis.forEach(function (u) {
-      u._t = normalize([u.short, u.name, u.city].join(' '));
+      u._t = normalize([u.short, u.name, u.city, (u.alt || []).join(' ')].join(' '));
+      u._names = [u.short, u.name].concat(u.alt || []).map(normalize);
       (u.programs || []).forEach(function (p) {
         p._t = normalize([p.name, p.code, p.gop_name].join(' '));
       });
@@ -112,6 +113,21 @@
       items.push({ uni: u, progs: progs, listed: listed });
       total += progs.length;
     });
+    if (ws.length) {
+      var qn = ws.join(' ');
+      var score = function (u) {
+        var best = 0;
+        (u._names || []).forEach(function (n) {
+          if (n === qn) best = Math.max(best, 4);
+          else if (n.indexOf(qn) === 0) best = Math.max(best, 3);
+          else if (n.indexOf(' ' + qn) !== -1) best = Math.max(best, 2);
+          else if (n.indexOf(qn) !== -1) best = Math.max(best, 1);
+        });
+        return best;
+      };
+      items.forEach(function (it) { it.score = score(it.uni); });
+      items.sort(function (a, b) { return b.score - a.score; });  // сначала вузы, чьё название совпало с запросом
+    }
     return { items: items, programs: total };
   }
 
@@ -222,10 +238,10 @@
 
     var q = el('input', 'srch-input');
     q.type = 'search';
-    q.placeholder = 'Вуз, город, программа или код';
+    q.placeholder = 'Например: КБТУ, Назарбаев, Алматы, юрист, 6B06102';
     q.autocomplete = 'off';
     q.setAttribute('enterkeyhint', 'search');
-    var qField = field('Поиск по вузам и программам', q, 'srch-q');
+    var qField = field('Что вы ищете?', q, 'srch-q');
     qField.className += ' srch-field-wide';
 
     function select(first, items) {
@@ -265,18 +281,31 @@
     actions.appendChild(specWrap);
     actions.appendChild(reset);
 
+    var chips = el('div', 'srch-chips');
+    chips.setAttribute('aria-label', 'Быстрый поиск');
+    ['Алматы', 'Астана', 'IT', 'Медицина', 'Право', 'Педагог', 'Инженер', 'Бизнес'].forEach(function (w) {
+      var b = el('button', 'srch-chip', w);
+      b.type = 'button';
+      b.addEventListener('click', function () { q.value = w; update(); q.focus(); });
+      chips.appendChild(b);
+    });
+    var more = el('details', 'srch-more-filters');
+    var sum = el('summary', null, 'Уточнить: город, предметы ЕНТ, направление');
+    more.appendChild(sum);
+    more.appendChild(filters);
+    more.appendChild(actions);
     form.appendChild(qField);
-    form.appendChild(filters);
-    form.appendChild(actions);
+    form.appendChild(chips);
+    form.appendChild(more);
 
     var counter = el('p', 'srch-count');
     counter.setAttribute('role', 'status');
     counter.setAttribute('aria-live', 'polite');
     var list = el('div', 'srch-list');
     var moreWrap = el('div', 'srch-more');
-    var more = el('button', 'srch-btn', 'Показать ещё');
+    var showMore = el('button', 'srch-btn', 'Показать ещё');
     more.type = 'button';
-    moreWrap.appendChild(more);
+    moreWrap.appendChild(showMore);
 
     rootEl.textContent = '';
     rootEl.appendChild(form);
@@ -290,6 +319,7 @@
     ent.value = state.ent; if (ent.value !== state.ent) state.ent = '';
     gop.value = state.gop; if (gop.value !== state.gop) state.gop = '';
     spec.checked = state.special;
+    if (state.city || state.ent || state.gop || state.special) more.open = true;
 
     function programLink(p) {
       var li = el('li', 'srch-prog');
@@ -309,6 +339,11 @@
       h.appendChild(a);
       c.appendChild(h);
       if (u.name && u.name !== u.short) c.appendChild(el('p', 'srch-name', u.name));
+      if (state.q && u.alt && u.alt.length) {
+        var qn = normalize(state.q);
+        var m = u.alt.filter(function (a) { return a.indexOf(qn) !== -1; })[0];
+        if (m) c.appendChild(el('p', 'srch-also', 'Также: ' + m));
+      }
       var meta = el('p', 'srch-meta');
       if (u.city) meta.appendChild(el('span', null, u.city));
       if (u.special) meta.appendChild(el('span', 'srch-badge', 'особый приём'));
@@ -321,7 +356,7 @@
         item.progs.slice(0, PREVIEW).forEach(function (p) { ul.appendChild(programLink(p)); });
         c.appendChild(ul);
       }
-      var all = el('a', 'srch-all', 'все программы вуза →');
+      var all = el('a', 'srch-all', 'Открыть вуз →');
       all.href = u.url;
       c.appendChild(all);
       return c;
@@ -336,9 +371,9 @@
       list.appendChild(frag);
       var left = items.length - list.childNodes.length;
       moreWrap.hidden = left <= 0;
-      more.textContent = 'Показать ещё (' + left + ')';
+      showMore.textContent = 'Показать ещё (' + left + ')';
       if (!items.length && !append) {
-        list.appendChild(el('p', 'srch-empty', 'Ничего не найдено. Попробуйте изменить запрос или сбросить фильтры.'));
+        list.appendChild(el('p', 'srch-empty', 'Ничего не найдено. Попробуйте короче: часть названия, сокращение (КБТУ), город или специальность. Или нажмите «Сбросить».'));
       }
     }
 
@@ -365,7 +400,7 @@
       timer = setTimeout(update, 150);
     });
     [city, ent, gop, spec].forEach(function (c) { c.addEventListener('change', update); });
-    more.addEventListener('click', function () {
+    showMore.addEventListener('click', function () {
       var before = list.childNodes.length;
       shown += PAGE;
       renderList(true);
