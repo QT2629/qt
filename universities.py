@@ -5,6 +5,7 @@
 # Данные: knowledge/universities/<вуз>/university.json + programs.json.
 # AlmaU хранится в своём старом формате (knowledge/programs/*.json, см. catalog.py) — здесь он
 # приводится к общему виду, поэтому для бота это такой же вуз, как остальные.
+import copy
 import gzip
 import json
 import random
@@ -159,11 +160,21 @@ def _almau() -> dict:
     return info
 
 
+OVERLAY_PATH = Path(__file__).parent / "knowledge" / "overlay.json"  # правки справок вузов: путь файла → новое содержимое
+_OVERLAY = json.loads(OVERLAY_PATH.read_text(encoding="utf-8")) if OVERLAY_PATH.exists() else {}
+
+
+def _read_uni_json(path: Path):
+    """Файл справки вуза; если на него есть правка в overlay.json — берём её."""
+    rel = path.relative_to(UNI_DIR.parent).as_posix()
+    return copy.deepcopy(_OVERLAY[rel]) if rel in _OVERLAY else json.loads(path.read_text(encoding="utf-8"))
+
+
 def _load() -> dict[str, dict]:
     unis = {"almau": _almau()}
     for path in sorted(UNI_DIR.glob("*/university.json")):
-        info = json.loads(path.read_text(encoding="utf-8"))
-        programs = json.loads((path.parent / "programs.json").read_text(encoding="utf-8"))
+        info = _read_uni_json(path)
+        programs = _read_uni_json(path.parent / "programs.json")
         for p in programs:
             # ent_groups_override — программа принимает любую пару предметов (например, AI + X в MNU)
             p["ent_groups"] = p.pop("ent_groups_override", None) or [g for g in [ent_group(p["ent_subjects"])] if g]
@@ -228,7 +239,9 @@ _SAME = {"accou": "аудит", "бухга": "аудит", "юрисп": "пр�
 # Вузы, которые бот не показывает: по данным МНВО лишены лицензии (1, 35, 74) или это дубль другой записи (6 = 7, 9 = 45).
 # Проверка 29.11.2026: Akmeshit (id 1) — МОН 09.08.2021; Атырауский инженерно-гуманитарный институт (35) — МОН 05.04.2022;
 # Казахско-Русский международный университет (74) — закрыт в 2025 году.
-HIDDEN_UNIVERSITIES = {1, 6, 9, 35, 74}
+HIDDEN_UNIVERSITIES = {1, 6, 9, 18, 35, 74}
+# Папки без приёма на бакалавриат или без подтверждённых программ и правил (проверка 29.11.2026).
+HIDDEN_SLUGS = {"asu_shymkent"}
 
 
 def _catalog_unis(unis: dict) -> dict[str, dict]:
@@ -304,13 +317,15 @@ def _catalog_unis(unis: dict) -> dict[str, dict]:
                            "address": u.get("contacts_raw", ""), "url": u.get("website", "")},
             "price_note": "Цены есть не у всех программ; "
                           "актуальную стоимость уточняй в приёмной комиссии.",
-            "notes": "Коды программ — по официальному реестру образовательных программ.",
+            "notes": "Коды программ — по реестру образовательных программ.",
             "catalog": True, "programs": progs,
         }
     return out
 
 
 UNIS = _load()
+for _hidden in HIDDEN_SLUGS:
+    UNIS.pop(_hidden, None)
 # Программы с названием без русских слов и без перевода — их не найдут по-русски; бот пишет их в лог при запуске.
 UNTRANSLATED = [f"{slug}: {p['name_ru']}" for slug, u in UNIS.items() for p in u["programs"].values()
                 if not p.get("name_translation") and not re.search(r"[а-яё]{3,}", p["name_ru"], re.I)]
