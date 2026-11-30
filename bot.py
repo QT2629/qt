@@ -47,6 +47,7 @@ import profile_bot
 import profiles
 import stats
 import universities
+import vuzcheck
 from claude_client import AI_ERRORS, NoApiKey, Refused, ask_claude
 from knowledge import build_knowledge_text
 from prompts import with_details
@@ -305,8 +306,11 @@ def unis_keyboard(lang: str, page: int = 0, home: str | None = None) -> InlineKe
 
 def uni_groups_keyboard(slug: str, lang: str) -> InlineKeyboardMarkup:
     labels = universities.ENT_LABELS
-    return InlineKeyboardMarkup([[InlineKeyboardButton(labels[g][lang], callback_data=f"ug:{slug}:{g}")]
-                                 for g in universities.groups_in(slug)])
+    rows = [[InlineKeyboardButton(labels[g][lang], callback_data=f"ug:{slug}:{g}")] for g in universities.groups_in(slug)]
+    if vuzcheck.has_grants(slug):  # пороги грантов по всем группам этого вуза
+        rows.append([InlineKeyboardButton("🎯 Гранттар және шектер" if lang == "kz" else "🎯 Гранты и пороги по группам",
+                                          callback_data=f"vz:o:{slug}:0:x")])
+    return InlineKeyboardMarkup(rows)
 
 
 def uni_programs_keyboard(slug: str, group: str, lang: str) -> InlineKeyboardMarkup:
@@ -470,6 +474,12 @@ async def show_choices(context: ContextTypes.DEFAULT_TYPE, chat_id: int, user_id
     await context.bot.send_message(chat_id, text, parse_mode=ParseMode.HTML, reply_markup=markup)
 
 
+async def vuz_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    """/vuz — проверить конкретный вуз: пороги грантов по всем его группам и запас по баллу."""
+    stats.log_event(update.effective_user.id, "command", "vuz")
+    await vuzcheck.send_start(context, update.effective_chat.id, get_lang(context))
+
+
 async def choices_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     """/choices — до 4 программ по приоритету со статусом гранта."""
     stats.log_event(update.effective_user.id, "command", "choices")
@@ -518,6 +528,7 @@ async def set_commands(app: Application) -> None:
         BotCommand("start", "Начать / выбрать язык"),
         BotCommand("help", "Что умеет бот"),
         BotCommand("profile", "Моя страница: цель, сроки ЕНТ, напоминания"),
+        BotCommand("vuz", "Проверить вуз: пороги грантов по всем его группам"),
         BotCommand("choices", "Мои 4 выбора: программы по приоритету и шанс на грант"),
         BotCommand("progress", "Мои пробники: баллы и график роста"),
         BotCommand("creative", "Творческие экзамены: что сдавать, сроки, баллы"),
@@ -745,6 +756,9 @@ async def _on_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
         await context.bot.send_message(chat_id, universities.program_card(key, lang, short=bool(site)),
                                        reply_markup=InlineKeyboardMarkup(rows))
 
+    elif data.startswith("vz:"):  # «Проверить вуз»: город → вуз → группы → карточка группы
+        await vuzcheck.on_callback(query, context, lang, user_id, chat_id)
+
     elif data.startswith("cz:"):  # «Мои 4 выбора»: добавить, убрать, поднять выше
         _, action, arg = data.split(":", 2)
         ud = context.user_data
@@ -837,10 +851,13 @@ async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
     if button:
         context.user_data.pop("pf_await", None)
         context.user_data.pop("pf_wizard", None)
+        context.user_data.pop("await_vz", None)
     elif await profile_bot.on_text(context, chat_id, lang, text):
         return
 
     # Ждём балл для «Шанс на грант»: число — считаем, нажали кнопку меню — забываем.
+    if not button and await vuzcheck.on_text(update, context, lang, text):  # «Проверить вуз» ждёт балл
+        return
     group = context.user_data.pop("await_score", None)
     if group and not button:
         score = re.fullmatch(r"\s*(\d{1,3})\s*(балл\w*)?\s*", text or "")
@@ -878,9 +895,11 @@ def ent_countdown(lang: str) -> str:
 async def send_chances(context: ContextTypes.DEFAULT_TYPE, chat_id: int, lang: str, group: str, score: int) -> None:
     """Полный список: все группы и все вузы базы. Под ним — «Отправить другу», «Другой балл», «Программы»."""
     stats.log_event(chat_id, "chance", f"{group}:{score}")
-    context.user_data["last_score"] = score  # для «Мои 4 выбора»
+    context.user_data["last_score"] = score  # для «Мои 4 выбора» и «Проверить вуз»
+    context.user_data["last_group"] = group
     more = [[InlineKeyboardButton(t(lang, "chance_again"), callback_data=f"gc:{group}")],
             [InlineKeyboardButton(choices.btn("open", lang), callback_data="cz:show:0")],
+            [InlineKeyboardButton("🏛 ЖОО тексеру" if lang == "kz" else "🏛 Проверить вуз", callback_data="vz:start")],
             [InlineKeyboardButton(t(lang, "chance_programs"), callback_data=f"ent:{group}")],
             [InlineKeyboardButton(t(lang, "act_mocks"), callback_data="act:mocks")]]
     p = profiles.get(chat_id) or {}
@@ -1105,6 +1124,7 @@ def main() -> None:
     app.add_handler(CommandHandler("delete_me", delete_me_command))
     app.add_handler(CommandHandler("progress", progress_command))
     app.add_handler(CommandHandler("choices", choices_command))
+    app.add_handler(CommandHandler("vuz", vuz_command))
     app.add_handler(CommandHandler("creative", creative_command))
     app.add_handler(CommandHandler("site", site_command))
     app.add_handler(CommandHandler("help", help_command))
