@@ -315,13 +315,31 @@ def alt_names(u: dict) -> list[str]:
     return sorted(names)[:40]
 
 
+def ent_card() -> str:
+    """Блок «Сроки ЕНТ» для главной: из knowledge/ent_schedule.json (график НЦТ)."""
+    import json as _json
+    sch = _json.loads((ROOT / "knowledge" / "ent_schedule.json").read_text(encoding="utf-8"))
+    def fmt(iso):
+        y, m, d = iso.split("-")
+        months = "января февраля марта апреля мая июня июля августа сентября октября ноября декабря".split()
+        return f"{int(d)} {months[int(m) - 1]}"
+    rows = ""
+    for key in ("jan", "mar", "main"):
+        s = sch["sessions"][key]
+        rows += (f"<tr><td><b>{esc(s['name_ru'])}</b><br><span class='muted small'>{esc(s['purpose_ru'])}</span></td>"
+                 f"<td>{fmt(s['reg_start'])} – {fmt(s['reg_end'])}</td><td>{fmt(s['test_start'])} – {fmt(s['test_end'])}</td></tr>")
+    return ("<details class='grp'><summary>📅 Сроки ЕНТ 2027: когда подавать заявление и сдавать</summary><div class='tbl'><table><thead><tr><th>Сессия</th><th>Заявления</th>"
+            "<th>Тестирование</th></tr></thead><tbody>" + rows + "</tbody></table></div>"
+            f"<p class='small muted'>{esc(sch['note_ru'])}</p></details>")
+
+
 def home_page(base: str, unis: list[dict], n_prog: int) -> str:
     items = "".join(
         f"<li><a href=\"{esc(base)}/vuz/{esc(u['slug'])}/\">{esc(u['short'])}</a> <span class='muted'>"
         f"{esc(u['city'])} · {len(open_programs(u))}</span></li>" for u in unis)
     body = (f"<section class='hero'><h1>Навигатор по вузам для абитуриентов</h1>"
             f"</section>"
-            f"<div id=\"search-root\"></div>"
+            + ent_card() + f"<div id=\"search-root\"></div>"
             f"<section id='static-list'><h2>Все вузы по алфавиту ({len(unis)})</h2><ul class='ulist'>{items}</ul></section>"
             f"<p>{tg_button()}</p>")
     head = (f'<link rel="stylesheet" href="{esc(base)}/static/search.css">\n')
