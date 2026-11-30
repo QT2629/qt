@@ -72,8 +72,11 @@ def ext_link(url, label=None, rel="noopener noreferrer") -> str:
     return f'<a href="{esc(url)}" target="_blank" rel="{rel}">{esc(label or url)}</a>'
 
 
-def tg_button(extra_cls="") -> str:
-    return (f'<a class="btn {extra_cls}" href="{TG_URL}" target="_blank" rel="noopener">'
+def tg_button(extra_cls="", ctx="") -> str:
+    """Открывает бота. ctx — откуда пришли (u_<вуз> или p_<вуз>_<программа>): бот предложит вопросы по ней.
+    Без target=_blank: в браузере ссылка открывает приложение Telegram, внутри Telegram её ловит tgask.js."""
+    url = TG_URL if not ctx else TG_URL.replace("start=src_site", "start=" + ctx)
+    return (f'<a class="btn tg-ask {extra_cls}" href="{url}" rel="noopener">'
             f'Спросить в Telegram-боте</a>')
 
 
@@ -126,6 +129,7 @@ def page(base: str, title: str, description: str, body: str, *, head_extra: str 
 </div></footer>
 <script src="{b}/static/vendor/telegram-web-app.js"></script>
 <script src="{b}/static/auth.js" defer></script>
+<script src="{b}/static/tgask.js" defer></script>
 {body_end}</body>
 </html>
 """
