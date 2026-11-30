@@ -225,7 +225,7 @@ def uni_page(base: str, u: dict, progs: list[dict]) -> str:
                     "в этом вузе.</p><div class='tbl'><table><thead><tr><th>Группа программ</th><th>Грантов</th>"
                     "<th>Мин. балл</th></tr></thead><tbody>" + "".join(rows) + "</tbody></table></div>"
                     + GRANT_CAPTION + "</section>")
-    body.append(f"<p>{tg_button()}</p>")
+    body.append(f"<p>{tg_button(ctx='u_' + slug)}</p>")
     return page(base, f"{u['short']}: программы, гранты, поступление", desc, "\n".join(b for b in body if b))
 
 
@@ -280,7 +280,7 @@ def program_page(base: str, u: dict, p: dict) -> str:
             g.append(country_block(gop))
             g.append(GRANT_CAPTION + "</section>")
             body.append("".join(g))
-    body.append(f"<p>{tg_button()}</p>")
+    body.append(f"<p>{tg_button(ctx='p_' + slug + '_' + pid(p['code']))}</p>")
     return page(base, f"{p['name_ru']} — {u['short']}", desc, "\n".join(b for b in body if b))
 
 
