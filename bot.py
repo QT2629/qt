@@ -35,6 +35,7 @@ from telegram.ext import (
 )
 
 import catalog
+import choices
 import config
 import creative
 import formatting
@@ -454,6 +455,27 @@ def site_program_url(key: str) -> str | None:
     return f"{config.SITE_URL}/vuz/{slug}/{pid}/"
 
 
+async def show_choices(context: ContextTypes.DEFAULT_TYPE, chat_id: int, user_id: int, lang: str, edit=None) -> None:
+    """«Мои 4 выбора»: список по приоритету со статусом каждого по баллу человека. edit — перерисовать это сообщение."""
+    p = profiles.get(user_id) or {}
+    keys = choices.load(user_id, context.user_data)
+    text = choices.view(keys, choices.current_score(user_id, context.user_data), grants.parse(p.get("quota")), p.get("city"), lang)
+    markup = choices.keyboard(keys, lang)
+    if edit is not None:
+        try:
+            await edit.edit_message_text(text, parse_mode=ParseMode.HTML, reply_markup=markup)
+            return
+        except BadRequest:
+            pass
+    await context.bot.send_message(chat_id, text, parse_mode=ParseMode.HTML, reply_markup=markup)
+
+
+async def choices_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    """/choices — до 4 программ по приоритету со статусом гранта."""
+    stats.log_event(update.effective_user.id, "command", "choices")
+    await show_choices(context, update.effective_chat.id, update.effective_user.id, get_lang(context))
+
+
 async def help_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     """/help — что умеет бот."""
     lang = get_lang(context)
@@ -496,6 +518,7 @@ async def set_commands(app: Application) -> None:
         BotCommand("start", "Начать / выбрать язык"),
         BotCommand("help", "Что умеет бот"),
         BotCommand("profile", "Моя страница: цель, сроки ЕНТ, напоминания"),
+        BotCommand("choices", "Мои 4 выбора: программы по приоритету и шанс на грант"),
         BotCommand("progress", "Мои пробники: баллы и график роста"),
         BotCommand("creative", "Творческие экзамены: что сдавать, сроки, баллы"),
         BotCommand("site", "Сайт: вузы, программы, избранное"),
@@ -713,13 +736,30 @@ async def _on_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
     elif data.startswith(("up:", "p:")):  # карточка программы («p:» — кнопки из старых сообщений, AlmaU)
         key = data[3:] if data.startswith("up:") else "almau:" + data[2:]
         stats.log_event(user_id, "button", f"карточка {key}")
-        rows = [[InlineKeyboardButton(t(lang, "btn_ask_ai"), callback_data=f"ua:{key}")]]
+        rows = [[InlineKeyboardButton(t(lang, "btn_ask_ai"), callback_data=f"ua:{key}")],
+                [InlineKeyboardButton(choices.btn("add", lang), callback_data=f"cz:add:{key}")]]
         site = site_program_url(key)
         if site:  # подробности — на сайте, внутри Telegram (Mini App)
             label = "🌐 Сайтта толығырақ" if lang == "kz" else "🌐 Подробнее на сайте"
             rows.append([InlineKeyboardButton(label, web_app=WebAppInfo(url=site))])
         await context.bot.send_message(chat_id, universities.program_card(key, lang, short=bool(site)),
                                        reply_markup=InlineKeyboardMarkup(rows))
+
+    elif data.startswith("cz:"):  # «Мои 4 выбора»: добавить, убрать, поднять выше
+        _, action, arg = data.split(":", 2)
+        ud = context.user_data
+        if action == "show":
+            await show_choices(context, chat_id, user_id, lang)
+        elif action == "add":
+            res = choices.add(user_id, ud, arg)
+            stats.log_event(user_id, "button", f"выбор+: {arg}")
+            if res in ("dup", "full"):
+                await context.bot.send_message(chat_id, choices.btn(res, lang))
+            if res != "unknown":
+                await show_choices(context, chat_id, user_id, lang)
+        else:
+            (choices.remove if action == "del" else choices.move_up)(user_id, ud, int(arg))
+            await show_choices(context, chat_id, user_id, lang, edit=query)
 
     elif data.startswith(("ua:", "a:")):  # следующий вопрос будет про эту программу
         key = data[3:] if data.startswith("ua:") else "almau:" + data[2:]
@@ -838,7 +878,9 @@ def ent_countdown(lang: str) -> str:
 async def send_chances(context: ContextTypes.DEFAULT_TYPE, chat_id: int, lang: str, group: str, score: int) -> None:
     """Полный список: все группы и все вузы базы. Под ним — «Отправить другу», «Другой балл», «Программы»."""
     stats.log_event(chat_id, "chance", f"{group}:{score}")
+    context.user_data["last_score"] = score  # для «Мои 4 выбора»
     more = [[InlineKeyboardButton(t(lang, "chance_again"), callback_data=f"gc:{group}")],
+            [InlineKeyboardButton(choices.btn("open", lang), callback_data="cz:show:0")],
             [InlineKeyboardButton(t(lang, "chance_programs"), callback_data=f"ent:{group}")],
             [InlineKeyboardButton(t(lang, "act_mocks"), callback_data="act:mocks")]]
     p = profiles.get(chat_id) or {}
@@ -1062,6 +1104,7 @@ def main() -> None:
     app.add_handler(CommandHandler("profile", profile_command))
     app.add_handler(CommandHandler("delete_me", delete_me_command))
     app.add_handler(CommandHandler("progress", progress_command))
+    app.add_handler(CommandHandler("choices", choices_command))
     app.add_handler(CommandHandler("creative", creative_command))
     app.add_handler(CommandHandler("site", site_command))
     app.add_handler(CommandHandler("help", help_command))
