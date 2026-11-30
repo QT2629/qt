@@ -46,6 +46,7 @@ import prefs
 import profile_bot
 import profiles
 import stats
+import sitebtn
 import universities
 import vuzcheck
 from claude_client import AI_ERRORS, NoApiKey, Refused, ask_claude
@@ -102,7 +103,7 @@ def _code_version() -> str:
 
 
 CODE_VERSION = _code_version()
-MENU_SIGNATURE = hashlib.sha1("|".join(t(lang, k) for lang in TEXTS for k in ("btn_pick", "btn_chance", "btn_profile"))
+MENU_SIGNATURE = hashlib.sha1("|".join(t(lang, k) for lang in TEXTS for k in ("btn_pick", "btn_chance", "btn_profile", "btn_site"))
                               .encode()).hexdigest()[:12]
 MENU_VERSION = 3  # прежняя ручная версия меню: у кого она есть, у того меню уже нынешнее
 
@@ -188,7 +189,7 @@ def menu_keyboard(lang: str) -> ReplyKeyboardMarkup:
     return ReplyKeyboardMarkup(
         [
             [t(lang, "btn_pick"), t(lang, "btn_chance")],
-            [t(lang, "btn_profile")],
+            [t(lang, "btn_profile"), t(lang, "btn_site")],
         ],
         resize_keyboard=True,
     )
@@ -235,7 +236,9 @@ def extract_buttons(context: ContextTypes.DEFAULT_TYPE, lang: str, text: str) ->
 async def run_action(context: ContextTypes.DEFAULT_TYPE, chat_id: int, user_id: int, lang: str, action: str) -> None:
     """Одно и то же действие — из меню, из стартового вопроса или из кнопки под ответом ИИ."""
     send = context.bot.send_message
-    if action == "pick":
+    if action == "site":
+        await send_site(context, chat_id, lang)
+    elif action == "pick":
         await send(chat_id, t(lang, "q_ent"), reply_markup=ent_keyboard(lang, "q:ent:", True))
     elif action == "chance":
         await send(chat_id, t(lang, "chance_ent"), reply_markup=ent_keyboard(lang, "gc:", False))
@@ -495,16 +498,21 @@ async def help_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
 
 async def site_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     """/site — сайт Pro4U внутри Telegram: все вузы и программы, избранное (человек узнаётся автоматически)."""
-    lang = get_lang(context)
+    await send_site(context, update.effective_chat.id, get_lang(context))
+
+
+async def send_site(context: ContextTypes.DEFAULT_TYPE, chat_id: int, lang: str) -> None:
+    """Кнопки сайта: все вузы и избранное. Вызывается из /site и из кнопки «🌐 Сайт вузов» в нижнем меню."""
     if not config.SITE_URL:
-        await update.message.reply_text("Сайт пока недоступен.")
+        await context.bot.send_message(chat_id, "Сайт пока недоступен.")
         return
     kz = lang == "kz"
     rows = [[InlineKeyboardButton("🌐 Сайттағы барлық ЖОО" if kz else "🌐 Все вузы и программы",
                                   web_app=WebAppInfo(url=config.SITE_URL + "/"))],
             [InlineKeyboardButton("⭐ Таңдаулылар" if kz else "⭐ Моё избранное",
                                   web_app=WebAppInfo(url=config.SITE_URL + "/moe/"))]]
-    await update.message.reply_text(
+    await context.bot.send_message(
+        chat_id,
         "Сайт Pro4U: толық ақпарат пен таңдаулылар осында." if kz else
         "Сайт Pro4U: подробности по вузам и программам и твоё избранное. Открывается прямо в Telegram.",
         reply_markup=InlineKeyboardMarkup(rows))
@@ -542,7 +550,7 @@ async def set_commands(app: Application) -> None:
         try:
             from telegram import MenuButtonWebApp
             await app.bot.set_chat_menu_button(
-                menu_button=MenuButtonWebApp(text="🌐 Сайт", web_app=WebAppInfo(url=config.SITE_URL + "/")))
+                menu_button=MenuButtonWebApp(text="🌐 Сайт вузов", web_app=WebAppInfo(url=config.SITE_URL + "/")))
         except Exception as e:  # не критично: бот работает и без кнопки
             logger.warning("Не удалось поставить кнопку сайта: %s", e)
     # Описание бота (экран до «Старт») и короткое «О боте» (профиль и превью ссылки) — с главной ценностью.
@@ -832,7 +840,7 @@ async def finish_quiz(context: ContextTypes.DEFAULT_TYPE, chat_id: int, lang: st
 BUTTON_STATS_NAMES = {
     "btn_pick": "Подобрать специальность", "btn_chance": "Шанс на грант", "btn_ent": "Мои предметы ЕНТ", "btn_prices": "Вузы и цены",
     "btn_docs": "Документы", "btn_dates": "Важные даты", "btn_contacts": "Приёмные комиссии",
-    "btn_share": "Поделиться ботом", "btn_profile": "Мой профиль", "btn_mocks": "Мои пробники",
+    "btn_share": "Поделиться ботом", "btn_profile": "Мой профиль", "btn_mocks": "Мои пробники", "btn_site": "Сайт вузов",
 }
 
 
@@ -903,6 +911,8 @@ async def send_chances(context: ContextTypes.DEFAULT_TYPE, chat_id: int, lang: s
             [InlineKeyboardButton("🏛 ЖОО тексеру" if lang == "kz" else "🏛 Проверить вуз", callback_data="vz:start")],
             [InlineKeyboardButton(t(lang, "chance_programs"), callback_data=f"ent:{group}")],
             [InlineKeyboardButton(t(lang, "act_mocks"), callback_data="act:mocks")]]
+    if site := sitebtn.row(lang):
+        more.append(site)
     p = profiles.get(chat_id) or {}
     text = universities.grant_chances(group, score, lang, home_region(chat_id), grants.parse(p.get("quota")), p.get("city"))
     countdown = ent_countdown(lang)
@@ -1007,7 +1017,7 @@ async def reply_with_claude(context: ContextTypes.DEFAULT_TYPE, chat_id: int, la
         answer = t(lang, "err_generic")
 
     answer, buttons = extract_buttons(context, lang, answer)
-    await send_long(context, chat_id, answer, lang, last_markup=buttons)
+    await send_long(context, chat_id, answer, lang, last_markup=sitebtn.add(buttons, lang))
 
 
 _LAST_BILLING_ALERT = 0.0

@@ -10,6 +10,7 @@ from telegram import InlineKeyboardButton as Btn, InlineKeyboardMarkup
 
 import choices
 import grants
+import sitebtn
 import universities
 import vuzcheck
 from formatting import b, esc
@@ -146,4 +147,6 @@ def screen(slug: str, gop: str, user_id: int, ud: dict, lang: str):
         rows.append([Btn(choices.btn("chance", lang), callback_data="act:chance")])
     rows.append([Btn("↩️ " + ("Топқа оралу" if kz else "К карточке группы"), callback_data=f"vz:g:{slug}:{gop}"),
                  Btn(choices.btn("open", lang), callback_data="cz:show:0")])
+    if site := sitebtn.uni_row(lang, slug):
+        rows.append(site)
     return "\n".join(lines).strip(), InlineKeyboardMarkup(rows)

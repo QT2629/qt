@@ -11,6 +11,7 @@ from telegram.error import BadRequest
 import choices
 import grants
 import profiles
+import sitebtn
 import universities
 from formatting import b, esc
 
@@ -196,6 +197,8 @@ def screen_overview(slug: str, page: int, flt: str, user_id: int, ud: dict, lang
                          callback_data=f"vz:o:{slug}:0:{'a' if flt == 'm' else 'm'}")])
     rows.append([Btn("✍️ " + ("Баллды енгізу" if kz else ("Другой балл" if score is not None else "Ввести балл")),
                      callback_data=f"vz:s:{slug}:-")])
+    if site := sitebtn.uni_row(lang, slug):
+        rows.append(site)
     rows.append([Btn("↩️ " + ("ЖОО тізімі" if kz else "К списку вузов"), callback_data=f"vz:l:{universities.uni_region(slug) or 'all'}:0")])
     return "\n".join(lines), InlineKeyboardMarkup(rows)
 
@@ -292,6 +295,8 @@ def screen_detail(slug: str, gop: str, user_id: int, ud: dict, lang: str):
         rows.append([Btn("🛟 " + ("Қосалқы нұсқалар" if kz else "Запасные варианты"), callback_data=f"vz:f:{slug}:{gop}")])
     rows.append([Btn("✍️ " + ("Басқа балл" if kz else "Другой балл"), callback_data=f"vz:s:{slug}:{gop}"),
                  Btn(choices.btn("open", lang), callback_data="cz:show:0")])
+    if site := sitebtn.uni_row(lang, slug):
+        rows.append(site)
     rows.append([Btn("↩️ " + ("Барлық топтар" if kz else "Все группы вуза"), callback_data=f"vz:o:{slug}:0:x")])
     return "\n".join(lines), InlineKeyboardMarkup(rows)
 
