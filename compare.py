@@ -37,13 +37,20 @@ def _item_from_group(slug: str, gop: str, who: dict, lang: str) -> dict:
     if prices:
         price = (universities.money(prices[0]) if prices[0] == prices[-1]
                  else f"{universities.money(prices[0])} – {universities.money(prices[-1])}") + (" жылына" if lang == "kz" else " в год")
-    langs = sorted({universities.languages_text(p, lang) for p in progs if universities.languages_text(p, lang)})
+    tokens = []   # языки обучения всех программ группы без повторов, в порядке появления
+    for p in progs:
+        for tok in (p.get("languages") or "").split(","):
+            tok = tok.strip().lower()
+            if tok and tok not in tokens:
+                tokens.append(tok)
+    langs = [("оқу тілі: " + ", ".join(universities._LANGS_KZ.get(t, t) for t in tokens)) if lang == "kz"
+             else ("язык обучения: " + ", ".join(tokens))] if tokens else []
     durs = sorted({universities.duration_text(p, lang) for p in progs if universities.duration_text(p, lang)})
     ents = sorted({p["ent_subjects"] for p in progs if p.get("ent_subjects")})
     return {"slug": slug, "gop": gop, "st": choices.status_gop(slug, gop, who["score"], who["quotas"], who["city"]),
             "title": f"{gop} {grants.gop_name(gop)}" + ((f" · бағдарлама: {len(progs)}" if lang == "kz" else f" · программ: {len(progs)}") if len(progs) > 1 else ""),
             "price": price, "price_kzt": prices[0] if prices else None,
-            "lang_study": "; ".join(langs[:2]) or None, "duration": "; ".join(durs[:2]) or None,
+            "lang_study": langs[0] if langs else None, "duration": "; ".join(durs[:2]) or None,
             "ent": "; ".join(ents[:2]) or None}
 
 
