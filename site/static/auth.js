@@ -79,31 +79,58 @@
     });
   }
 
+  function isFav(b) { return !!(favs && favs[b.dataset.kind + "|" + b.dataset.slug]); }
+
   function paintButton(b) {
-    var on = !!(favs && favs[b.dataset.kind + "|" + b.dataset.slug]);
-    b.textContent = on ? "★ В избранном" : "☆ В избранное";
+    var on = isFav(b);
+    b.hidden = false;
     b.setAttribute("aria-pressed", on ? "true" : "false");
+    if (b.classList.contains("fav-heart")) b.setAttribute("aria-label", on ? "Убрать из избранного" : "В избранное");
+    else b.textContent = on ? "★ В избранном" : "☆ В избранное";
+  }
+
+  // Сколько вузов сохранено — для карточки «Твой путь к вузу» на главной.
+  function paintCount() {
+    var c = document.getElementById("fav-count");
+    if (!c || !favs) return;
+    c.textContent = Object.keys(favs).filter(function (k) { return k.indexOf("university|") === 0; }).length;
+  }
+
+  // Красит все кнопки «В избранное» на странице (поиск вызывает это после каждой перерисовки списка).
+  function paintAll(root) {
+    if (!favs) return;
+    (root || document).querySelectorAll(".fav-btn").forEach(paintButton);
   }
 
   function initButtons() {
-    var btns = document.querySelectorAll(".fav-btn");
-    btns.forEach(function (b) {
-      b.hidden = false;
-      paintButton(b);
-      b.addEventListener("click", function () {
-        var on = !(favs && favs[b.dataset.kind + "|" + b.dataset.slug]);
-        b.disabled = true;
-        setFav(b.dataset.kind, b.dataset.slug, on)
-          .then(function () { paintButton(b); })
-          .catch(function () { b.textContent = "Не получилось, попробуйте ещё раз"; })
-          .then(function () { b.disabled = false; });
-      });
+    paintAll();
+    paintCount();
+    document.addEventListener("click", function (e) {
+      var b = e.target.closest && e.target.closest(".fav-btn");
+      if (!b || !favs) return;
+      e.preventDefault();
+      e.stopPropagation();
+      var on = !isFav(b);
+      b.disabled = true;
+      setFav(b.dataset.kind, b.dataset.slug, on)
+        .then(function () {
+          document.querySelectorAll('.fav-btn[data-kind="' + b.dataset.kind + '"][data-slug="' + b.dataset.slug + '"]').forEach(paintButton);
+          paintCount();
+          try { tg.HapticFeedback.impactOccurred("light"); } catch (x) { /* нет вибрации */ }
+        })
+        .catch(function () {
+          if (b.classList.contains("fav-heart")) b.setAttribute("aria-label", "Не получилось, попробуйте ещё раз");
+          else b.textContent = "Не получилось, попробуйте ещё раз";
+        })
+        .then(function () { b.disabled = false; });
     });
   }
 
+  window.Pro4UFav = { paint: paintAll };
+
   function greet() {
     var who = document.getElementById("who");
-    if (who && session && session.first_name) { who.textContent = "Привет, " + session.first_name; who.hidden = false; }
+    if (who && session && session.first_name) { who.textContent = "Привет, " + session.first_name + "!"; who.hidden = false; }
   }
 
   function renderFavPage(rows) {
@@ -137,6 +164,8 @@
   }
 
   function guest() {
+    var h = document.getElementById("fav-hint");
+    if (h) h.textContent = "в Telegram";
     var g = document.getElementById("fav-guest");
     if (g) g.hidden = false;
     var s = document.getElementById("fav-status");

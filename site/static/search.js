@@ -33,7 +33,12 @@
     'педагог': ['подготовка учителей', 'педагог'],
     'учитель': ['подготовка учителей', 'педагог'],
     'психолог': ['психолог'],
-    'экономист': ['экономика']
+    'экономист': ['экономика'],
+    // популярные направления на главной
+    'право': ['право', 'юрисп'],
+    'дизайн': ['дизайн'],
+    'бизнес': ['бизнес', 'менеджмент', 'маркетинг', 'финанс', 'экономик', 'учет и аудит'],
+    'инженерия': ['инженер', 'инжиниринг', 'машиностро', 'строительств', 'энергетик', 'автоматиз']
   };
 
   // Варианты для одного слова запроса: [слово] + синонимы.
@@ -190,6 +195,34 @@
 
   if (typeof document === 'undefined') return;
 
+  var SVG_NS = 'http://www.w3.org/2000/svg';
+  var ICONS = {
+    search: '<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>',
+    sliders: '<path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/>',
+    pin: '<path d="M12 21s-7-6.2-7-11a7 7 0 0 1 14 0c0 4.8-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/>',
+    heart: '<path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z"/>',
+    x: '<path d="M18 6 6 18M6 6l12 12"/>',
+    it: '<path d="m8 7-5 5 5 5M16 7l5 5-5 5"/>',
+    med: '<path d="M10 3h4v7h7v4h-7v7h-4v-7H3v-4h7z"/>',
+    law: '<path d="M12 3v18M8 21h8M5 7h14M5 7l-3 6a3 3 0 0 0 6 0zM19 7l-3 6a3 3 0 0 0 6 0z"/>',
+    design: '<path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/>',
+    business: '<rect x="3" y="7" width="18" height="13" rx="2"/><path d="M8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M3 13h18"/>',
+    eng: '<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.9 4.9 7 7M17 17l2.1 2.1M2 12h3M19 12h3M4.9 19.1 7 17M17 7l2.1-2.1"/>'
+  };
+  // Популярные направления: кнопка подставляет слово в поиск (синонимы — в SYNONYMS выше).
+  var DIRECTIONS = [['it', 'IT'], ['med', 'Медицина'], ['law', 'Право'], ['design', 'Дизайн'],
+                    ['business', 'Бизнес'], ['eng', 'Инженерия']];
+
+  function icon(name, cls) {
+    var s = document.createElementNS(SVG_NS, 'svg');
+    s.setAttribute('class', 'i' + (cls ? ' ' + cls : ''));
+    s.setAttribute('viewBox', '0 0 24 24');
+    s.setAttribute('aria-hidden', 'true');
+    s.setAttribute('focusable', 'false');
+    s.innerHTML = ICONS[name];
+    return s;
+  }
+
   function el(tag, cls, text) {
     var e = document.createElement(tag);
     if (cls) e.className = cls;
@@ -206,6 +239,8 @@
     wrap.appendChild(control);
     return wrap;
   }
+
+  function money(n) { return String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ' ') + ' ₸'; }
 
   function init() {
     var rootEl = document.getElementById('search-root');
@@ -227,6 +262,10 @@
 
   function start(rootEl, data) {
     var unis = prepare(data);
+    unis.forEach(function (u) {
+      var prices = (u.programs || []).map(function (p) { return p.price; }).filter(function (x) { return x; });
+      u._price = prices.length ? Math.min.apply(null, prices) : null;
+    });
     var opt = options(unis);
     var state = parseSearch(location.search);
     var shown = PAGE;
@@ -234,15 +273,37 @@
 
     var form = el('form', 'srch-form');
     form.setAttribute('role', 'search');
-    form.addEventListener('submit', function (e) { e.preventDefault(); });
+    form.addEventListener('submit', function (e) { e.preventDefault(); q.blur(); });
 
+    // Строка поиска + кнопка фильтров
     var q = el('input', 'srch-input');
     q.type = 'search';
-    q.placeholder = 'Например: КБТУ, Назарбаев, Алматы, юрист, 6B06102';
+    q.id = 'srch-q';
+    q.placeholder = 'Вуз, город или специальность';
     q.autocomplete = 'off';
     q.setAttribute('enterkeyhint', 'search');
-    var qField = field('Что вы ищете?', q, 'srch-q');
-    qField.className += ' srch-field-wide';
+    q.setAttribute('aria-label', 'Поиск университета');
+    var box = el('label', 'srch-box');
+    box.htmlFor = 'srch-q';
+    box.appendChild(icon('search'));
+    box.appendChild(q);
+    var clear = el('button', 'srch-clear');
+    clear.type = 'button';
+    clear.setAttribute('aria-label', 'Очистить поиск');
+    clear.appendChild(icon('x', 'sm'));
+    box.appendChild(clear);
+
+    var filterBtn = el('button', 'srch-filter-btn');
+    filterBtn.type = 'button';
+    filterBtn.setAttribute('aria-label', 'Фильтры');
+    filterBtn.setAttribute('aria-controls', 'srch-panel');
+    filterBtn.appendChild(icon('sliders'));
+    var badge = el('span', 'srch-filter-badge');
+    filterBtn.appendChild(badge);
+
+    var row = el('div', 'srch-row');
+    row.appendChild(box);
+    row.appendChild(filterBtn);
 
     function select(first, items) {
       var s = el('select', 'srch-select');
@@ -283,38 +344,55 @@
     actions.appendChild(specWrap);
     actions.appendChild(reset);
 
+    var panel = el('div', 'srch-panel');
+    panel.id = 'srch-panel';
+    panel.hidden = true;
+    panel.appendChild(filters);
+    panel.appendChild(gopChips);
+    panel.appendChild(actions);
+
+    // Популярные направления
+    var dirs = el('section', 'srch-dirs');
+    dirs.appendChild(el('h2', 'srch-h', 'Популярные направления'));
     var chips = el('div', 'srch-chips');
-    chips.setAttribute('aria-label', 'Быстрый поиск');
-    ['Алматы', 'Астана', 'IT', 'Медицина', 'Право', 'Педагог', 'Инженер', 'Бизнес'].forEach(function (w) {
-      var b = el('button', 'srch-chip', w);
+    DIRECTIONS.forEach(function (d) {
+      var b = el('button', 'srch-chip');
       b.type = 'button';
-      b.addEventListener('click', function () { q.value = w; update(); q.focus(); });
+      b.dataset.word = d[1];
+      b.appendChild(icon(d[0], 'sm'));
+      b.appendChild(document.createTextNode(d[1]));
+      b.addEventListener('click', function () {
+        q.value = normalize(q.value) === normalize(d[1]) ? '' : d[1];
+        update();
+      });
       chips.appendChild(b);
     });
-    var more = el('details', 'srch-more-filters');
-    var sum = el('summary', null, 'Уточнить: город, предметы ЕНТ, направление');
-    more.appendChild(sum);
-    more.appendChild(filters);
-    more.appendChild(gopChips);
-    more.appendChild(actions);
-    form.appendChild(qField);
-    form.appendChild(chips);
-    form.appendChild(more);
+    dirs.appendChild(chips);
 
+    form.appendChild(row);
+    form.appendChild(panel);
+    form.appendChild(dirs);
+
+    // Результаты — отдельным блоком (на главной он стоит под блоком сроков)
+    var resultsEl = document.getElementById('search-results') || rootEl;
+    var head = el('div', 'srch-head');
+    head.appendChild(el('h2', 'srch-h', 'Вузы'));
     var counter = el('p', 'srch-count');
     counter.setAttribute('role', 'status');
     counter.setAttribute('aria-live', 'polite');
+    head.appendChild(counter);
     var list = el('div', 'srch-list');
     var moreWrap = el('div', 'srch-more');
-    var showMore = el('button', 'srch-btn', 'Показать ещё');
-    more.type = 'button';
+    var showMore = el('button', 'srch-btn srch-btn-ghost', 'Показать ещё');
+    showMore.type = 'button';
     moreWrap.appendChild(showMore);
 
     rootEl.textContent = '';
     rootEl.appendChild(form);
-    rootEl.appendChild(counter);
-    rootEl.appendChild(list);
-    rootEl.appendChild(moreWrap);
+    if (resultsEl !== rootEl) resultsEl.textContent = '';
+    resultsEl.appendChild(head);
+    resultsEl.appendChild(list);
+    resultsEl.appendChild(moreWrap);
 
     // восстановление состояния из адреса (значения вне списков игнорируются)
     q.value = state.q;
@@ -322,7 +400,14 @@
     ent.value = state.ent; if (ent.value !== state.ent) state.ent = '';
     gop.value = state.gop; if (gop.value !== state.gop) state.gop = '';
     spec.checked = state.special;
-    if (state.city || state.ent || state.gop || state.special) more.open = true;
+    if (state.city || state.ent || state.gop || state.special) panel.hidden = false;
+
+    function setPanel(open) {
+      panel.hidden = !open;
+      filterBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
+    }
+    filterBtn.addEventListener('click', function () { setPanel(panel.hidden); });
+    setPanel(!panel.hidden);
 
     function programLink(p) {
       var li = el('li', 'srch-prog');
@@ -336,32 +421,45 @@
     function card(item) {
       var u = item.uni;
       var c = el('article', 'srch-card');
+      var main = el('div', 'srch-main');
       var h = el('h3', 'srch-title');
-      var a = el('a', null, u.short || u.name);
+      var a = el('a', 'srch-link', u.short || u.name);
       a.href = u.url;
       h.appendChild(a);
-      c.appendChild(h);
-      if (u.name && u.name !== u.short) c.appendChild(el('p', 'srch-name', u.name));
+      main.appendChild(h);
+      if (u.name && u.name !== u.short) main.appendChild(el('p', 'srch-name', u.name));
       if (state.q && u.alt && u.alt.length) {
         var qn = normalize(state.q);
-        var m = u.alt.filter(function (a) { return a.indexOf(qn) !== -1; })[0];
-        if (m) c.appendChild(el('p', 'srch-also', 'Также: ' + m));
+        var m = u.alt.filter(function (x) { return x.indexOf(qn) !== -1; })[0];
+        if (m) main.appendChild(el('p', 'srch-also', 'Также: ' + m));
+      }
+      if (u.city) {
+        var cityP = el('p', 'srch-city');
+        cityP.appendChild(icon('pin', 'sm'));
+        cityP.appendChild(document.createTextNode(u.city));
+        main.appendChild(cityP);
       }
       var meta = el('p', 'srch-meta');
-      if (u.city) meta.appendChild(el('span', null, u.city));
-      if (u.special) meta.appendChild(el('span', 'srch-badge', 'особый приём'));
       var n = item.progs.length;
-      meta.appendChild(el('span', 'srch-num',
-        (item.listed ? 'Подходит: ' : 'Программ: ') + n));
-      c.appendChild(meta);
+      meta.appendChild(el('span', null, (item.listed ? 'подходит: ' + n : n + ' ' + plural(n, 'программа', 'программы', 'программ'))));
+      if (u._price) meta.appendChild(el('span', null, 'от ' + money(u._price) + ' в год'));
+      if (u.special) meta.appendChild(el('span', 'srch-badge', 'особый приём'));
+      main.appendChild(meta);
       if (item.listed && n) {
         var ul = el('ul', 'srch-progs');
         item.progs.slice(0, PREVIEW).forEach(function (p) { ul.appendChild(programLink(p)); });
-        c.appendChild(ul);
+        main.appendChild(ul);
       }
-      var all = el('a', 'srch-all', 'Открыть вуз →');
-      all.href = u.url;
-      c.appendChild(all);
+      c.appendChild(main);
+      // «В избранное»: кнопка видна после входа через Telegram (её показывает auth.js)
+      var fav = el('button', 'fav-btn fav-heart');
+      fav.type = 'button';
+      fav.hidden = true;
+      fav.dataset.kind = 'university';
+      fav.dataset.slug = String(u.url || '').replace(/^vuz\//, '').replace(/\/$/, '');
+      fav.setAttribute('aria-label', 'В избранное');
+      fav.appendChild(icon('heart'));
+      c.appendChild(fav);
       return c;
     }
 
@@ -376,8 +474,9 @@
       moreWrap.hidden = left <= 0;
       showMore.textContent = 'Показать ещё (' + left + ')';
       if (!items.length && !append) {
-        list.appendChild(el('p', 'srch-empty', 'Ничего не найдено. Попробуйте короче: часть названия, сокращение (КБТУ), город или специальность. Или нажмите «Сбросить».'));
+        list.appendChild(el('p', 'srch-empty', 'Ничего не найдено. Попробуйте короче: часть названия, сокращение (КБТУ), город или специальность. Или сбросьте фильтры.'));
       }
+      if (window.Pro4UFav) window.Pro4UFav.paint(list);
     }
 
     // Каскад фильтров: выбор предметов ЕНТ сужает список групп программ (и наоборот), с числом программ.
@@ -408,15 +507,14 @@
       if (ent.value) {
         gopChips.hidden = false;
         gopChips.appendChild(el('p', 'srch-gopchips-title', 'Подходит по этим предметам — выберите направление:'));
-        var row = el('div', 'srch-gopchips-row');
+        var r = el('div', 'srch-gopchips-row');
         gl.forEach(function (g) {
           var b = el('button', 'srch-gopchip' + (gop.value === g.value ? ' is-on' : ''), g.label + ' · ' + gc[g.value]);
           b.type = 'button';
           b.addEventListener('click', function () { gop.value = gop.value === g.value ? '' : g.value; update(); });
-          row.appendChild(b);
+          r.appendChild(b);
         });
-        gopChips.appendChild(row);
-        more.open = true;
+        gopChips.appendChild(r);
       } else gopChips.hidden = true;
     }
 
@@ -430,11 +528,22 @@
       try {
         history.replaceState(null, '', location.pathname + buildSearch(state) + location.hash);
       } catch (e) { /* ignore */ }
+      var nf = (state.city ? 1 : 0) + (state.ent ? 1 : 0) + (state.gop ? 1 : 0) + (state.special ? 1 : 0);
+      badge.textContent = nf ? String(nf) : '';
+      badge.hidden = !nf;
+      filterBtn.classList.toggle('is-on', nf > 0);
+      clear.hidden = !q.value;
+      var qn = normalize(q.value);
+      chips.querySelectorAll('.srch-chip').forEach(function (b) {
+        var on = qn === normalize(b.dataset.word);
+        b.classList.toggle('is-on', on);
+        b.setAttribute('aria-pressed', on ? 'true' : 'false');
+      });
       shown = PAGE;
       lastResult = filterUnis(unis, state);
       var nu = lastResult.items.length, np = lastResult.programs;
-      counter.textContent = 'Найдено ' + nu + ' ' + plural(nu, 'вуз', 'вуза', 'вузов') +
-        ', ' + np + ' ' + plural(np, 'программа', 'программы', 'программ');
+      counter.textContent = nu + ' ' + plural(nu, 'вуз', 'вуза', 'вузов') +
+        ' · ' + np + ' ' + plural(np, 'программа', 'программы', 'программ');
       renderList(false);
     }
 
@@ -443,6 +552,7 @@
       clearTimeout(timer);
       timer = setTimeout(update, 150);
     });
+    clear.addEventListener('click', function () { q.value = ''; update(); q.focus(); });
     [city, ent, gop, spec].forEach(function (c) { c.addEventListener('change', update); });
     showMore.addEventListener('click', function () {
       var before = list.childNodes.length;
@@ -455,7 +565,6 @@
     reset.addEventListener('click', function () {
       q.value = ''; city.value = ''; ent.value = ''; gop.value = ''; spec.checked = false;
       update();
-      q.focus();
     });
 
     update();

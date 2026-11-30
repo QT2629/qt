@@ -22,7 +22,7 @@ sys.path.insert(0, str(HERE))
 import universities as U  # noqa: E402
 import grants  # noqa: E402
 from templates import (fav_button, esc, text, paras, ul, plural, fmt_date, fmt_price, trunc, ext_link, tg_button,  # noqa: E402
-                       crumbs, important, page, clean, is_agg)
+                       crumbs, important, page, clean, is_agg, icon, TG_PROFILE, TG_CHANCE)
 
 WARNINGS: list[str] = []
 GOP_RE = re.compile(r"^[A-Z]\d{3}\b")
@@ -315,38 +315,119 @@ def alt_names(u: dict) -> list[str]:
     return sorted(names)[:40]
 
 
-def ent_card() -> str:
-    """Блок «Сроки ЕНТ» для главной: из knowledge/ent_schedule.json (график НЦТ)."""
-    import json as _json
-    sch = _json.loads((ROOT / "knowledge" / "ent_schedule.json").read_text(encoding="utf-8"))
-    def fmt(iso):
-        y, m, d = iso.split("-")
-        months = "января февраля марта апреля мая июня июля августа сентября октября ноября декабря".split()
-        return f"{int(d)} {months[int(m) - 1]}"
+MONTHS_RU = "января февраля марта апреля мая июня июля августа сентября октября ноября декабря".split()
+
+
+def ent_schedule() -> dict:
+    """График ЕНТ из knowledge/ent_schedule.json (тот же файл, по которому бот шлёт напоминания)."""
+    return json.loads((ROOT / "knowledge" / "ent_schedule.json").read_text(encoding="utf-8"))
+
+
+def day_month(iso: str) -> str:
+    y, m, d = iso.split("-")
+    return f"{int(d)} {MONTHS_RU[int(m) - 1]}"
+
+
+def date_range(a: str | None, b: str | None) -> str:
+    if not a:
+        return ""
+    if not b:
+        return "с " + day_month(a)
+    if a[:7] == b[:7]:
+        return f"{int(a[8:])}–{day_month(b)}"
+    return f"{day_month(a)} – {day_month(b)}"
+
+
+def next_registration(sch: dict, today: date) -> dict | None:
+    """Ближайшая подача заявления на ЕНТ на дату сборки (на странице пересчитывает home.js по сегодняшней дате)."""
+    best = None
+    for key in ("jan", "mar", "main"):
+        s = sch["sessions"][key]
+        end = date.fromisoformat(s["reg_end"] or s["reg_start"])
+        if end < today:
+            continue
+        if best is None or s["reg_start"] < best["reg_start"]:
+            best = s
+    return best
+
+
+def sessions_json(sch: dict) -> str:
+    rows = [{"name": s["name_ru"], "reg_start": s["reg_start"], "reg_end": s["reg_end"]}
+            for s in (sch["sessions"][k] for k in ("jan", "mar", "main"))]
+    return esc(json.dumps(rows, ensure_ascii=False, separators=(",", ":")))
+
+
+def sessions_table(sch: dict) -> str:
     rows = ""
     for key in ("jan", "mar", "main"):
         s = sch["sessions"][key]
         rows += (f"<tr><td><b>{esc(s['name_ru'])}</b><br><span class='muted small'>{esc(s['purpose_ru'])}</span></td>"
-                 f"<td>{fmt(s['reg_start'])} – {fmt(s['reg_end'])}</td><td>{fmt(s['test_start'])} – {fmt(s['test_end'])}</td></tr>")
-    return ("<details class='grp'><summary>📅 Сроки ЕНТ 2027: когда подавать заявление и сдавать</summary><div class='tbl'><table><thead><tr><th>Сессия</th><th>Заявления</th>"
-            "<th>Тестирование</th></tr></thead><tbody>" + rows + "</tbody></table></div>"
-            f"<p class='small muted'>{esc(sch['note_ru'])}</p></details>")
+                 f"<td>{date_range(s['reg_start'], s['reg_end'])}</td><td>{date_range(s['test_start'], s['test_end'])}</td></tr>")
+    return ("<div class='tbl'><table><thead><tr><th>Сессия</th><th>Заявления</th><th>Тестирование</th></tr></thead>"
+            f"<tbody>{rows}</tbody></table></div>")
+
+
+def path_card(base: str, sch: dict) -> str:
+    """«Твой путь к вузу»: шанс на грант (считает бот), ближайший срок ЕНТ, сохранённые вузы, профиль."""
+    b = esc(base)
+    nxt = next_registration(sch, date.today())
+    dl_value = day_month(nxt["reg_start"])[:6].rstrip() if nxt else "—"
+    return f"""<section class="card path" aria-labelledby="path-h"><h2 id="path-h">Твой путь к вузу</h2>
+<div class="path-stats">
+<a class="stat tg-ask" href="{TG_CHANCE}" rel="noopener"><span class="label">Шанс на грант</span><span class="value accent">Посчитать</span><span class="hint">итоги 2026</span></a>
+<a class="stat" href="{b}/sroki/"><span class="label">Дедлайн ЕНТ</span><span class="value" id="dl-stat">{esc(dl_value)}</span><span class="hint" id="dl-stat-hint">заявления</span></a>
+<a class="stat" href="{b}/moe/"><span class="label">Сохранено</span><span class="value" id="fav-count">—</span><span class="hint" id="fav-hint">вузов</span></a>
+</div>
+<a class="btn btn-block tg-ask" href="{TG_PROFILE}" rel="noopener">{icon("user", "sm")}Мой профиль</a>
+</section>"""
+
+
+def deadline_card(base: str, sch: dict) -> str:
+    """Блок «Ближайший срок»: дата подачи заявления на ЕНТ и сколько дней осталось (дни считает home.js)."""
+    nxt = next_registration(sch, date.today())
+    if not nxt:
+        return ""
+    title = f"{nxt['name_ru']}: приём заявлений"
+    approx = "" if sch.get("confirmed") else "<div class='small muted'>Даты ориентировочные</div>"
+    return f"""<section class="card deadline" id="deadline" data-sessions="{sessions_json(sch)}">
+<div class="dl-ico">{icon("calendar")}</div>
+<div class="dl-body"><div class="dl-title" id="dl-title">{esc(title)}</div>
+<div class="small muted"><span id="dl-range">{esc(date_range(nxt['reg_start'], nxt['reg_end']))}</span><span class="days" id="dl-days"></span></div>{approx}</div>
+<a class="more-link" href="{esc(base)}/sroki/">Подробнее</a>
+</section>"""
 
 
 def home_page(base: str, unis: list[dict], n_prog: int) -> str:
+    sch = ent_schedule()
     items = "".join(
         f"<li><a href=\"{esc(base)}/vuz/{esc(u['slug'])}/\">{esc(u['short'])}</a> <span class='muted'>"
         f"{esc(u['city'])} · {len(open_programs(u))}</span></li>" for u in unis)
-    body = (f"<section class='hero'><h1>Навигатор по вузам для абитуриентов</h1>"
-            f"</section>"
-            + ent_card() + f"<div id=\"search-root\"></div>"
-            f"<section id='static-list'><h2>Все вузы по алфавиту ({len(unis)})</h2><ul class='ulist'>{items}</ul></section>"
-            f"<p>{tg_button()}</p>")
+    body = (path_card(base, sch)
+            + '<div id="search-root"></div>'
+            + deadline_card(base, sch)
+            + '<div id="search-results"></div>'
+            + f"<section id='static-list'><h2>Все вузы по алфавиту ({len(unis)})</h2><ul class='ulist'>{items}</ul></section>")
     head = (f'<link rel="stylesheet" href="{esc(base)}/static/search.css">\n')
-    end = f'<script src="{esc(base)}/static/search.js" defer></script>\n'
+    end = (f'<script src="{esc(base)}/static/search.js" defer></script>\n'
+           f'<script src="{esc(base)}/static/home.js" defer></script>\n')
     return page(base, "Pro4U — навигатор по вузам для абитуриентов",
                 "Навигатор по вузам для абитуриентов Казахстана: программы, цены, гранты, правила приёма.",
-                body, head_extra=head, body_end=end)
+                body, head_extra=head, body_end=end, active="home")
+
+
+def sroki_page(base: str) -> str:
+    """Уведомления: сроки ЕНТ (тот же график, по которому бот присылает напоминания) и как включить напоминания."""
+    sch = ent_schedule()
+    body = [crumbs(base, [("Сроки ЕНТ", None)]), "<h1>Сроки ЕНТ и напоминания</h1>",
+            f"<section class='card'><h2>Когда подавать заявление и сдавать</h2>{sessions_table(sch)}"
+            f"<p class='small muted'>{esc(sch['note_ru'])}</p></section>",
+            "<section class='card'><h2>Напоминания</h2><p>Бот напомнит в Telegram о регистрации и тестировании: "
+            "за неделю, за день и в день срока. Напоминания включаются на странице профиля в боте.</p>"
+            f"<p><a class='btn tg-ask' href='{TG_PROFILE}' rel='noopener'>Открыть профиль в боте</a></p></section>",
+            important()]
+    return page(base, "Сроки ЕНТ: когда подавать заявление — Pro4U",
+                "Сроки ЕНТ: январская, мартовская и основная (грантовая) сессии — даты приёма заявлений и тестирования.",
+                "\n".join(body), active="notif")
 
 
 def special_page(base: str, unis: list[dict]) -> str:
@@ -362,7 +443,8 @@ def special_page(base: str, unis: list[dict]) -> str:
             f"Всего: {len(sp)}. Список по алфавиту.</p>", important(), "<ul class='cards'>" + "".join(items) + "</ul>",
             f"<p>{tg_button()}</p>"]
     return page(base, "Особый порядок поступления в вузы Казахстана",
-                f"{len(sp)} вузов с собственными экзаменами и особыми условиями приёма: список по алфавиту.", "\n".join(body))
+                f"{len(sp)} вузов с собственными экзаменами и особыми условиями приёма: список по алфавиту.", "\n".join(body),
+                active="special")
 
 
 def about_page(base: str, n_u: int, n_p: int) -> str:
@@ -383,7 +465,7 @@ def about_page(base: str, n_u: int, n_p: int) -> str:
 <section class="card"><h2>Бот в Telegram</h2>
 <p>Бот поможет подобрать специальность, посчитать шансы на грант и напомнит о сроках ЕНТ.</p><p>{tg_button()}</p></section>"""
     return page(base, "О проекте Pro4U", "Pro4U — независимый справочник по вузам Казахстана: откуда данные, "
-                "почему важно уточнять в приёмной, как мы относимся ко всем вузам одинаково.", body)
+                "почему важно уточнять в приёмной, как мы относимся ко всем вузам одинаково.", body, active="about")
 
 
 def moe_page(base: str) -> str:
@@ -395,7 +477,7 @@ def moe_page(base: str) -> str:
             'так сайт узнаёт вас без пароля. Откройте бота и нажмите кнопку «🌐 Сайт» рядом с полем ввода.</p>'
             f"<p>{tg_button()}</p></section></div>"]
     return page(base, "Избранное — Pro4U", "Избранные вузы и программы: личная страница в Telegram-боте Pro4U.",
-                "\n".join(body))
+                "\n".join(body), active="fav")
 
 
 def write(path: Path, content: str):
@@ -451,12 +533,13 @@ def main():
     write(out / "osobyi-priem" / "index.html", special_page(base, unis)); count += 1
     write(out / "o-proekte" / "index.html", about_page(base, len(unis), n_prog)); count += 1
     write(out / "moe" / "index.html", moe_page(base)); count += 1
+    write(out / "sroki" / "index.html", sroki_page(base)); count += 1
     write(out / "data" / "index.json",
           json.dumps({"generated": date.today().isoformat(), "unis": index}, ensure_ascii=False, separators=(",", ":")))
     st = HERE / "static"
     if st.exists():
         shutil.copytree(st, out / "static")
-    for need in ("style.css", "search.js", "search.css"):
+    for need in ("style.css", "search.js", "search.css", "home.js"):
         if not (out / "static" / need).exists():
             warn(f"нет static/{need}")
     size = sum(f.stat().st_size for f in out.rglob("*") if f.is_file())
