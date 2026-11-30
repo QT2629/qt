@@ -249,6 +249,8 @@ def keyboard(keys: list[str], lang: str, fallback: tuple[str, str] | None = None
         if i > 0:
             row.insert(0, Btn(f"⬆️ {i + 1}", callback_data=f"cz:up:{i}"))
         rows.append(row)
+    if len(keys) >= 2:
+        rows.append([Btn("⚖️ " + ("Салыстыру" if lang == "kz" else "Сравнить"), callback_data="vz:c:ch")])
     if fallback:
         rows.append([Btn("🛟 " + ("Қосалқы нұсқалар" if lang == "kz" else "Запасные варианты"),
                          callback_data=f"vz:f:{fallback[0]}:{fallback[1]}")])
