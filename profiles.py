@@ -32,6 +32,7 @@ def _connect() -> sqlite3.Connection:
             math_lit INTEGER, reading INTEGER, history INTEGER, prof1 INTEGER, prof2 INTEGER, created_at TEXT
         );
         CREATE TABLE IF NOT EXISTS reminders_sent (user_id INTEGER, key TEXT, sent_at TEXT, PRIMARY KEY (user_id, key));
+        CREATE TABLE IF NOT EXISTS choices (user_id INTEGER, pos INTEGER, key TEXT, PRIMARY KEY (user_id, key));
     """)
     if "session" not in {r[1] for r in conn.execute("PRAGMA table_info(scores)")}:  # какое это было ЕНТ
         conn.execute("ALTER TABLE scores ADD COLUMN session TEXT")
@@ -95,9 +96,9 @@ def update(user_id: int, **values) -> None:
 
 
 def delete(user_id: int) -> None:
-    """Удаляет профиль, все баллы и историю напоминаний."""
+    """Удаляет профиль, все баллы, «мои 4 выбора» и историю напоминаний."""
     with _connect() as conn:
-        for table in ("profiles", "scores", "reminders_sent"):
+        for table in ("profiles", "scores", "reminders_sent", "choices"):
             conn.execute(f"DELETE FROM {table} WHERE user_id = ?", (user_id,))
 
 

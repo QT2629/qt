@@ -1362,6 +1362,24 @@ def ped_line(gop: str, score: int, lang: str) -> str:
     return f"   🎓 но есть целевой госзаказ на педагогов: от {low} ({n} {grants.word(n)}) — {tail}"
 
 
+def trend_text(gop: str, lang: str) -> str:
+    """Как менялся проходной балл общего конкурса по стране: «(2025: 118 → 2026: 125, выше на 7)».
+    Если грантов в какой-то год было меньше 4, цифра случайная — тренд не показываем."""
+    code = gop.split()[0]
+    a, c = grants.get(None, code, "2025", "g"), grants.get(None, code, "2026", "g")
+    if not a or not c or a[1] is None or c[1] is None or min(a[0], c[0]) < 4:
+        return ""
+    d = c[1] - a[1]
+    kz = lang == "kz"
+    if d == 0:
+        how = "өзгермеді" if kz else "без изменений"
+    elif d > 0:
+        how = f"{d} баллға жоғарылады" if kz else f"выше на {d}"
+    else:
+        how = f"{-d} баллға төмендеді" if kz else f"ниже на {-d}"
+    return f" (2025: {a[1]} → 2026: {c[1]}, {how})"
+
+
 def grant_chances(group: str, score: int, lang: str, home: str | None = None, quotas: list[str] | None = None,
                   city: str | None = None) -> str:
     """Ответ калькулятора «Шанс на грант» (по данным 2026 года, общий конкурс; если указаны квоты — и по ним)."""
@@ -1378,7 +1396,7 @@ def grant_chances(group: str, score: int, lang: str, home: str | None = None, qu
     if yes:
         lines.append("✅ " + b("Осы баллмен грант берілген топтар:" if kz else "С таким баллом давали грант по группам:"))
         for gop, st in yes:
-            lines.append(f"\n{b(gop)} — " + (f"ел бойынша {st['kz_min']} баллдан бастап" if kz else f"по стране от {st['kz_min']}"))
+            lines.append(f"\n{b(gop)} — " + (f"ел бойынша {st['kz_min']} баллдан бастап" if kz else f"по стране от {st['kz_min']}") + trend_text(gop, lang))
             ok, near, none = [], [], []
             for slug in ordered(list(st["programs"]), home):
                 u = st["unis"].get(slug)
@@ -1411,7 +1429,7 @@ def grant_chances(group: str, score: int, lang: str, home: str | None = None, qu
         for gop, st in no:
             gap = st["kz_min"] - score
             lines.append(f"• {b(gop)} — " + (f"{st['kz_min']} баллдан бастап ({gap} балл жетпейді)" if kz
-                                          else f"от {st['kz_min']} (не хватает {gap})"))
+                                          else f"от {st['kz_min']} (не хватает {gap})") + trend_text(gop, lang))
             if hint := ped_line(gop, score, lang):
                 lines.append(hint)
                 ped_shown = True
