@@ -46,3 +46,25 @@ a:focus-visible,summary:focus-visible{outline:3px solid var(--acc);outline-offse
 .fav-btn[hidden],.who[hidden]{display:none}
 .fav-btn[aria-pressed="true"]{background:var(--card);color:var(--fg,inherit);border:1px solid var(--line)}
 .fav-btn:disabled{opacity:.6;cursor:wait}
+
+/* ===== Пастельная тема: мягкие тона, цветные кнопки меню, карточки с акцентом ===== */
+:root{--bg:#f6f3ff;--fg:#232338;--muted:#62627e;--card:#ffffff;--line:#e4def7;--acc:#5b4fd6;--acc-fg:#fff;--note:#fff6d9;--note-line:#f0dc94;--warn:#ffeceb;
+--p-lav:#ece7ff;--p-mint:#dcf5e9;--p-peach:#ffe6d9;--p-sky:#dbeeff;--p-pink:#ffe1ee;--p-lemon:#fff3c9}
+@media (prefers-color-scheme:dark){:root{--bg:#171528;--fg:#ece9fb;--muted:#a6a3c4;--card:#211e38;--line:#35305a;--acc:#a79bff;--acc-fg:#15122a;--note:#33301a;--note-line:#665c24;--warn:#37201f;
+--p-lav:#2c2750;--p-mint:#1f3a33;--p-peach:#3d2a26;--p-sky:#1f3150;--p-pink:#3b2434;--p-lemon:#38331b}}
+body{background:linear-gradient(180deg,var(--bg) 0,var(--bg) 100%)}
+.site-header{background:var(--card);border-bottom:1px solid var(--line);box-shadow:0 2px 12px rgba(91,79,214,.06)}
+.brand{color:var(--acc)}
+.topnav{gap:8px}
+.topnav a{font-weight:600;border:0;padding:9px 16px;border-radius:999px;color:var(--fg);transition:transform .12s,box-shadow .12s}
+.topnav a:nth-child(1){background:var(--p-lav)}.topnav a:nth-child(2){background:var(--p-peach)}
+.topnav a:nth-child(3){background:var(--p-pink)}.topnav a:nth-child(4){background:var(--p-mint)}
+.topnav a:hover{color:var(--fg);transform:translateY(-2px);box-shadow:0 4px 10px rgba(91,79,214,.18)}
+.card{border-radius:16px;border-color:var(--line);box-shadow:0 1px 8px rgba(91,79,214,.05)}
+.card:nth-of-type(4n+1){border-left:5px solid #b8a9ff}.card:nth-of-type(4n+2){border-left:5px solid #8fdcc0}
+.card:nth-of-type(4n+3){border-left:5px solid #ffb999}.card:nth-of-type(4n+4){border-left:5px solid #8cc8ff}
+details.grp{border-radius:14px}
+h1,h2{letter-spacing:-.01em}
+.btn{background:linear-gradient(135deg,#7a6cf5,#5b4fd6);border-radius:12px;box-shadow:0 3px 10px rgba(91,79,214,.3)}
+.plist li{border-bottom-color:var(--line)}
+th{background:var(--p-lav);color:var(--fg)}

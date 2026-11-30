@@ -277,6 +277,8 @@
     filters.appendChild(field('Предметы ЕНТ', ent, 'srch-ent'));
     filters.appendChild(field('Группа программ', gop, 'srch-gop'));
 
+    var gopChips = el('div', 'srch-gopchips');
+    gopChips.hidden = true;
     var actions = el('div', 'srch-actions');
     actions.appendChild(specWrap);
     actions.appendChild(reset);
@@ -293,6 +295,7 @@
     var sum = el('summary', null, 'Уточнить: город, предметы ЕНТ, направление');
     more.appendChild(sum);
     more.appendChild(filters);
+    more.appendChild(gopChips);
     more.appendChild(actions);
     form.appendChild(qField);
     form.appendChild(chips);
@@ -377,7 +380,48 @@
       }
     }
 
+    // Каскад фильтров: выбор предметов ЕНТ сужает список групп программ (и наоборот), с числом программ.
+    function fill(sel, first, items, cur) {
+      sel.textContent = '';
+      var o0 = el('option', null, first); o0.value = ''; sel.appendChild(o0);
+      items.forEach(function (it) { var o = el('option', null, it.label); o.value = it.value; sel.appendChild(o); });
+      sel.value = cur;
+      if (sel.value !== cur) sel.value = '';
+    }
+
+    function refreshOptions() {
+      var curE = ent.value, curG = gop.value, curC = city.value, sp = spec.checked;
+      var gc = {}, ec = {};
+      unis.forEach(function (u) {
+        if (curC && u.city !== curC) return;
+        if (sp && !u.special) return;
+        (u.programs || []).forEach(function (p) {
+          if (p.gop && (!curE || p.ent === curE)) gc[p.gop] = (gc[p.gop] || 0) + 1;
+          if (p.ent && (!curG || p.gop === curG)) ec[p.ent] = (ec[p.ent] || 0) + 1;
+        });
+      });
+      var gl = opt.gops.filter(function (g) { return gc[g.value]; });
+      fill(gop, 'Все группы программ', gl.map(function (g) { return { value: g.value, label: g.label + ' (' + gc[g.value] + ')' }; }), curG);
+      fill(ent, 'Любые предметы', opt.ents.filter(function (e) { return ec[e]; })
+        .map(function (e) { return { value: e, label: e + ' (' + ec[e] + ')' }; }), curE);
+      gopChips.textContent = '';
+      if (ent.value) {
+        gopChips.hidden = false;
+        gopChips.appendChild(el('p', 'srch-gopchips-title', 'Подходит по этим предметам — выберите направление:'));
+        var row = el('div', 'srch-gopchips-row');
+        gl.forEach(function (g) {
+          var b = el('button', 'srch-gopchip' + (gop.value === g.value ? ' is-on' : ''), g.label + ' · ' + gc[g.value]);
+          b.type = 'button';
+          b.addEventListener('click', function () { gop.value = gop.value === g.value ? '' : g.value; update(); });
+          row.appendChild(b);
+        });
+        gopChips.appendChild(row);
+        more.open = true;
+      } else gopChips.hidden = true;
+    }
+
     function update() {
+      refreshOptions();
       state.q = q.value;
       state.city = city.value;
       state.ent = ent.value;
