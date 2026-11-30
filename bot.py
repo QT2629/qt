@@ -464,7 +464,8 @@ async def show_choices(context: ContextTypes.DEFAULT_TYPE, chat_id: int, user_id
     p = profiles.get(user_id) or {}
     keys = choices.load(user_id, context.user_data)
     text = choices.view(keys, choices.current_score(user_id, context.user_data), grants.parse(p.get("quota")), p.get("city"), lang)
-    markup = choices.keyboard(keys, lang)
+    score = choices.current_score(user_id, context.user_data)
+    markup = choices.keyboard(keys, lang, choices.first_gap(keys, score, grants.parse(p.get("quota")), p.get("city")))
     if edit is not None:
         try:
             await edit.edit_message_text(text, parse_mode=ParseMode.HTML, reply_markup=markup)

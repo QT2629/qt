@@ -228,7 +228,18 @@ def btn(name: str, lang: str) -> str:
     return BTN[name][lang == "kz"]
 
 
-def keyboard(keys: list[str], lang: str):
+def first_gap(keys: list[str], score: int | None, quotas: list[str], city: str | None) -> tuple[str, str] | None:
+    """Первый выбор, на который не хватает (или едва хватает) балла: (вуз, группа) — для кнопки «Запасные варианты»."""
+    if score is None:
+        return None
+    for k in keys:
+        st = status(k, score, quotas, city)
+        if st["kind"] in ("gap", "thin", "edge") and st.get("gop"):
+            return k.split(":")[0], st["gop"]
+    return None
+
+
+def keyboard(keys: list[str], lang: str, fallback: tuple[str, str] | None = None):
     from telegram import InlineKeyboardButton as Btn, InlineKeyboardMarkup
     rows = []
     for i, k in enumerate(keys):
@@ -238,5 +249,8 @@ def keyboard(keys: list[str], lang: str):
         if i > 0:
             row.insert(0, Btn(f"⬆️ {i + 1}", callback_data=f"cz:up:{i}"))
         rows.append(row)
+    if fallback:
+        rows.append([Btn("🛟 " + ("Қосалқы нұсқалар" if lang == "kz" else "Запасные варианты"),
+                         callback_data=f"vz:f:{fallback[0]}:{fallback[1]}")])
     rows.append([Btn(btn("chance", lang), callback_data="act:chance")])
     return InlineKeyboardMarkup(rows)

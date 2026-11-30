@@ -287,6 +287,8 @@ def screen_detail(slug: str, gop: str, user_id: int, ud: dict, lang: str):
                           else "Оценка по итогам грантов 2026 года, не гарантия: в следующем году границы будут другими."))
     rows = [[Btn(("➕ " + _short(universities.prog_name(universities.program(k), lang), 34))[:48], callback_data=f"cz:add:{k}")]
             for k in progs[:4]]
+    if st["kind"] in ("gap", "thin", "edge"):
+        rows.append([Btn("🛟 " + ("Қосалқы нұсқалар" if kz else "Запасные варианты"), callback_data=f"vz:f:{slug}:{gop}")])
     rows.append([Btn("✍️ " + ("Басқа балл" if kz else "Другой балл"), callback_data=f"vz:s:{slug}:{gop}"),
                  Btn(choices.btn("open", lang), callback_data="cz:show:0")])
     rows.append([Btn("↩️ " + ("Барлық топтар" if kz else "Все группы вуза"), callback_data=f"vz:o:{slug}:0:x")])
@@ -336,6 +338,12 @@ async def on_callback(query, context, lang: str, user_id: int, chat_id: int) -> 
         if slug not in universities.UNIS:
             return
         text, markup = screen_detail(slug, gop, user_id, ud, lang)
+    elif kind == "f":   # запасные варианты по группе
+        import fallback
+        slug, gop = parts[2], parts[3]
+        if slug not in universities.UNIS:
+            return
+        text, markup = fallback.screen(slug, gop, user_id, ud, lang)
     elif kind == "s":   # ввести другой балл: следующее число в чате — балл
         ud["await_vz"] = {"slug": parts[2], "gop": None if parts[3] == "-" else parts[3]}
         await context.bot.send_message(chat_id, ask_score_text(lang))
