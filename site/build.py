@@ -319,16 +319,15 @@ def home_page(base: str, unis: list[dict], n_prog: int) -> str:
     items = "".join(
         f"<li><a href=\"{esc(base)}/vuz/{esc(u['slug'])}/\">{esc(u['short'])}</a> <span class='muted'>"
         f"{esc(u['city'])} · {len(open_programs(u))}</span></li>" for u in unis)
-    body = (f"<section class='hero'><h1>Найдите вуз и специальность</h1>"
-            f"<p class='lead'>Введите название вуза (можно сокращением: КБТУ, КазНУ, AITU), город или специальность. "
-            f"В карточке вуза: программы, цены, гранты и как поступить.</p></section>"
+    body = (f"<section class='hero'><h1>Навигатор по вузам для абитуриентов</h1>"
+            f"</section>"
             f"<div id=\"search-root\"></div>"
             f"<section id='static-list'><h2>Все вузы по алфавиту ({len(unis)})</h2><ul class='ulist'>{items}</ul></section>"
             f"<p>{tg_button()}</p>")
     head = (f'<link rel="stylesheet" href="{esc(base)}/static/search.css">\n')
     end = f'<script src="{esc(base)}/static/search.js" defer></script>\n'
-    return page(base, "Pro4U — вузы Казахстана: программы, гранты, поступление",
-                f"Справочник по {len(unis)} вузам Казахстана: программы бакалавриата, предметы ЕНТ, гранты, правила приёма.",
+    return page(base, "Pro4U — навигатор по вузам для абитуриентов",
+                "Навигатор по вузам для абитуриентов Казахстана: программы, цены, гранты, правила приёма.",
                 body, head_extra=head, body_end=end)
 
 
