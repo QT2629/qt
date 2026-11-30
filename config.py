@@ -43,3 +43,11 @@ MAX_HISTORY_MESSAGES = 12
 
 # Без ANTHROPIC_API_KEY бот тоже запускается: кнопки меню работают, а на вопросы к ИИ
 # он отвечает, что ИИ пока не подключён. Удобно, чтобы проверить бота до оплаты API.
+
+# Telegram Mini App (веб-интерфейс Pro4U, файлы в папке miniapp/). Выключен, пока не задан WEBAPP_URL —
+# адрес, по которому сервер виден из интернета по HTTPS (на Railway: Settings → Networking → Generate Domain).
+# Когда адрес задан, бот запускает веб-сервер и ставит кнопку «Pro4U» рядом с полем ввода в Telegram.
+WEBAPP_URL = os.getenv("WEBAPP_URL", "").strip()
+WEBAPP_ENABLED = bool(WEBAPP_URL) or os.getenv("WEBAPP", "0") == "1"
+# Порт веб-сервера. Railway сам передаёт его в переменной PORT.
+WEBAPP_PORT = int(os.getenv("WEBAPP_PORT") or os.getenv("PORT") or "8080")

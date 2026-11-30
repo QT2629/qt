@@ -45,6 +45,7 @@ import profile_bot
 import profiles
 import stats
 import universities
+import webapp
 from claude_client import NoApiKey, Refused, ask_claude
 from knowledge import build_knowledge_text
 from prompts import with_details
@@ -396,6 +397,15 @@ async def creative_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -
 async def progress_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     """/progress — статистика пробных тестов."""
     await profile_bot.show_mocks(context, update.effective_chat.id, get_lang(context))
+
+
+async def on_startup(app: Application) -> None:
+    """После запуска: команды в меню Telegram и веб-сервер Mini App (если задан WEBAPP_URL)."""
+    await set_commands(app)
+    try:
+        await webapp.start(app)
+    except Exception:  # Mini App — дополнение: если сервер не поднялся, бот всё равно работает
+        logger.exception("Не удалось запустить Mini App")
 
 
 async def set_commands(app: Application) -> None:
@@ -899,7 +909,7 @@ def main() -> None:
     persistence = PicklePersistence(filepath=Path(config.DATA_DIR) / "bot_state.pickle")
     # Все сообщения — в HTML-режиме Telegram: так можно выделять важное жирным (<b>…</b>).
     app = (Application.builder().token(config.TELEGRAM_BOT_TOKEN).persistence(persistence)
-           .defaults(Defaults(parse_mode=ParseMode.HTML)).post_init(set_commands).build())
+           .defaults(Defaults(parse_mode=ParseMode.HTML)).post_init(on_startup).post_shutdown(webapp.stop).build())
 
     app.add_error_handler(on_error)
     app.add_handler(CommandHandler("start", start))
