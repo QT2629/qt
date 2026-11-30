@@ -98,24 +98,65 @@ def important(checked_on=None) -> str:
     )
 
 
+# Иконки (контур, 24×24) — одни и те же в шапке, нижнем меню и на главной.
+ICONS = {
+    "home": '<path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z"/>',
+    "heart": '<path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z"/>',
+    "bell": '<path d="M6 8a6 6 0 1 1 12 0c0 7 3 8 3 8H3s3-1 3-8"/><path d="M10 20a2 2 0 0 0 4 0"/>',
+    "user": '<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>',
+    "calendar": '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>',
+    "target": '<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="4"/><circle cx="12" cy="12" r=".5"/>',
+}
+
+
+def icon(name: str, cls: str = "") -> str:
+    return (f'<svg class="i{(" " + cls) if cls else ""}" viewBox="0 0 24 24" aria-hidden="true" focusable="false">'
+            f'{ICONS[name]}</svg>')
+
+
+# Ссылки в бота, которые сразу открывают нужный раздел (бот понимает их в /start).
+TG_PROFILE = TG_URL.replace("start=src_site", "start=go_profile")
+TG_CHANCE = TG_URL.replace("start=src_site", "start=go_chance")
+
+_TOPNAV = (("all", "", "Все вузы"), ("special", "osobyi-priem/", "Особый приём"), ("fav", "moe/", "Избранное"),
+           ("about", "o-proekte/", "О проекте"))
+
+
+def _tabbar(b: str, active: str) -> str:
+    def tab(key, href, ic, label, extra=""):
+        cur = ' aria-current="page"' if key == active else ""
+        return f'<a href="{href}"{cur}{extra}>{icon(ic)}<span>{label}</span></a>'
+    return ('<nav class="tabbar" aria-label="Меню"><div class="tabbar-inner">'
+            + tab("home", f"{b}/", "home", "Главная")
+            + tab("fav", f"{b}/moe/", "heart", "Избранное")
+            + tab("notif", f"{b}/sroki/", "bell", "Уведомления")
+            + tab("profile", TG_PROFILE, "user", "Профиль", ' class="tg-ask" rel="noopener"')
+            + "</div></nav>")
+
+
 def page(base: str, title: str, description: str, body: str, *, head_extra: str = "", body_end: str = "",
-         canonical_path: str = "") -> str:
+         canonical_path: str = "", active: str = "") -> str:
+    """active — раздел для подсветки в меню: home/all, special, fav, about, notif."""
     b = esc(base)
+    top_active = "all" if active == "home" else active
+    nav = "".join(f'<a href="{b}/{href}"' + (' aria-current="page"' if key == top_active else "") + f">{label}</a>"
+                  for key, href, label in _TOPNAV)
     return f"""<!doctype html>
 <html lang="ru">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>{esc(title)}</title>
 <meta name="description" content="{esc(trunc(description))}">
-<meta name="color-scheme" content="light dark">
+<meta name="color-scheme" content="light">
+<meta name="theme-color" content="#f7f6fc">
 <link rel="stylesheet" href="{b}/static/style.css">
 {head_extra}</head>
 <body>
 <a class="skip" href="#main">К содержимому</a>
 <header class="site-header"><div class="wrap">
-<a class="brand" href="{b}/">Pro4U <span>— вузы Казахстана</span></a>
-<nav class="topnav" aria-label="Разделы"><a href="{b}/">Все вузы</a><a href="{b}/osobyi-priem/">Особый приём</a><a href="{b}/moe/">Избранное</a><a href="{b}/o-proekte/">О проекте</a><span id="who" class="who" hidden></span></nav>
+<div class="head-row"><a class="brand" href="{b}/">Pro4U</a><span id="who" class="who">Привет!</span></div>
+<nav class="topnav" aria-label="Разделы">{nav}</nav>
 </div></header>
 <main id="main" class="wrap">
 {body}
@@ -125,8 +166,9 @@ def page(base: str, title: str, description: str, body: str, *, head_extra: str 
 <p class="small">Pro4U — независимый справочник для абитуриентов Казахстана. Вузы показаны на равных, по алфавиту.
 Информация справочная и не заменяет данные приёмной комиссии: правила приёма, сроки, цены и документы уточняйте в вузе.
 Ссылки ведут только на официальные сайты вузов.</p>
-<p class="small"><a href="{b}/">Главная</a> · <a href="{b}/osobyi-priem/">Особый приём</a> · <a href="{b}/o-proekte/">О проекте</a></p>
+<p class="small"><a href="{b}/">Главная</a> · <a href="{b}/osobyi-priem/">Особый приём</a> · <a href="{b}/sroki/">Сроки ЕНТ</a> · <a href="{b}/o-proekte/">О проекте</a></p>
 </div></footer>
+{_tabbar(b, active)}
 <script src="{b}/static/vendor/telegram-web-app.js"></script>
 <script src="{b}/static/auth.js" defer></script>
 <script src="{b}/static/tgask.js" defer></script>

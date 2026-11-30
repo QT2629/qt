@@ -390,7 +390,14 @@ def _site_ctx(payload: str, lang: str) -> tuple[str, list[str], str | None] | No
 
 
 async def send_site_ctx(context: ContextTypes.DEFAULT_TYPE, chat_id: int, lang: str, payload: str) -> bool:
-    """Человек пришёл с сайта: показываем вопросы по странице, на которой он был. Вернёт True, если показали."""
+    """Человек пришёл с сайта: показываем вопросы по странице, на которой он был. Вернёт True, если показали.
+    go_profile / go_chance — кнопки «Мой профиль» и «Шанс на грант» на сайте: сразу открываем нужный раздел."""
+    if payload == "go_profile":
+        await profile_bot.show_page(context, chat_id, lang)
+        return True
+    if payload == "go_chance":
+        await run_action(context, chat_id, chat_id, lang, "chance")
+        return True
     ctx = _site_ctx(payload, lang)
     if not ctx:
         return False
@@ -418,7 +425,7 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     stats.log_event(update.effective_user.id, "start", "new" if is_new else "")
     context.user_data["history"] = []
     context.user_data["recent"] = []
-    if payload.startswith(("p_", "u_")):  # пришли с сайта со страницы вуза/программы
+    if payload.startswith(("p_", "u_", "go_")):  # пришли с сайта: со страницы вуза/программы или кнопкой раздела
         stats.log_event(update.effective_user.id, "src_site_page", payload[:40])
         if "lang" in context.user_data:  # язык уже выбран — сразу вопросы по странице
             lang = get_lang(context)
