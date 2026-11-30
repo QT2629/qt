@@ -82,7 +82,7 @@ def current_score(user_id: int, user_data: dict) -> int | None:
 # Расчёт статуса одного выбора
 # ---------------------------------------------------------------------------
 def status(key: str, score: int | None, quotas: list[str], city: str | None) -> dict:
-    """{'icon', 'kind': ok|edge|gap|nodata|closed|noscore, 'min', 'gap', 'count', 'cat', 'min_2025'}."""
+    """Статус одной программы (см. status_gop). Если набора на программу нет или грантов по ней нет — тоже сказано."""
     slug, code = key.split(":")
     p = universities.program(key)
     if not p.get("open", True):
@@ -90,7 +90,14 @@ def status(key: str, score: int | None, quotas: list[str], city: str | None) -> 
     g = p.get("grant_2026")
     if not g:
         return {"icon": "⚪", "kind": "nodata"}
-    gop = g["gop"].split()[0]
+    return status_gop(slug, g["gop"].split()[0], score, quotas, city)
+
+
+def status_gop(slug: str, gop: str, score: int | None, quotas: list[str], city: str | None) -> dict:
+    """Статус вуза по группе программ (код ГОП, например B057), по итогам грантов 2026 года:
+    {'icon', 'kind': ok|edge|gap|thin|nodata|noscore|noscore_user, 'min', 'gap'/'margin', 'count', 'cat', 'min_2025'}.
+    Берём конкурс с самым низким порогом из доступных человеку (общий, его квоты, целевые), но только если в нём
+    не меньше THIN грантов: при 1–3 грантах порог случайный."""
     cats = grants.cats_for(quotas, city)
     solid = grants.best(slug, gop, "2026", [c for c in cats if (v := grants.get(slug, gop, "2026", c)) and v[0] >= THIN])
     best = solid or grants.best(slug, gop, "2026", cats)
@@ -114,13 +121,9 @@ def status(key: str, score: int | None, quotas: list[str], city: str | None) -> 
     return {**out, "icon": "✅", "kind": "ok", "margin": margin}
 
 
-def _line(i: int, key: str, st: dict, lang: str) -> str:
+def tail_text(st: dict, lang: str) -> str:
+    """Подпись к статусу: «порог 100, запас 12 (2025: 99) · 1006 грантов · сельская квота»."""
     kz = lang == "kz"
-    slug, code = key.split(":")
-    p = universities.program(key)
-    name = universities.prog_name(p, lang)
-    name = name if len(name) <= 70 else name[:67].rstrip() + "…"
-    head = f"{i + 1}. {st['icon']} {b(universities.uni_name(slug, lang))} — {esc(name)}"
     k = st["kind"]
     quota = ""
     if st.get("cat") and st["cat"] not in ("g",):
@@ -149,7 +152,16 @@ def _line(i: int, key: str, st: dict, lang: str) -> str:
     cnt = ""
     if st.get("count") and k not in ("closed", "nodata", "thin"):
         cnt = f" · {st['count']} " + ("грант" if kz else universities.grants_word(st["count"]))
-    return f"{head}\n    {tail}{prev}{cnt}{quota}"
+    return f"{tail}{prev}{cnt}{quota}"
+
+
+def _line(i: int, key: str, st: dict, lang: str) -> str:
+    slug, code = key.split(":")
+    p = universities.program(key)
+    name = universities.prog_name(p, lang)
+    name = name if len(name) <= 70 else name[:67].rstrip() + "…"
+    head = f"{i + 1}. {st['icon']} {b(universities.uni_name(slug, lang))} — {esc(name)}"
+    return f"{head}\n    {tail_text(st, lang)}"
 
 
 # ---------------------------------------------------------------------------
