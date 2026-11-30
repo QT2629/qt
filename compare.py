@@ -5,6 +5,7 @@ from telegram import InlineKeyboardButton as Btn, InlineKeyboardMarkup
 
 import choices
 import grants
+import sitebtn
 import universities
 import vuzcheck
 from formatting import b, esc
@@ -128,6 +129,8 @@ def screen_choices(user_id: int, ud: dict, lang: str):
         text = ("⚖️ " + ("Салыстыру үшін кемінде 2 бағдарлама қосыңыз." if lang == "kz"
                          else "Для сравнения добавь хотя бы 2 программы в «Мои 4 выбора»."))
         return text, InlineKeyboardMarkup(rows)
+    if site := sitebtn.row(lang):
+        rows.append(site)
     return render(items, who["score"], lang), InlineKeyboardMarkup(rows)
 
 
@@ -155,4 +158,6 @@ def screen_group(slug: str, gop: str, user_id: int, ud: dict, lang: str):
     if len(items) < 2:
         text = "⚖️ " + ("Салыстыруға басқа ЖОО табылмады." if lang == "kz" else "Для сравнения не нашлось других вузов с этой группой.")
         return text, InlineKeyboardMarkup(rows)
+    if site := sitebtn.row(lang):
+        rows.append(site)
     return render(items, who["score"], lang), InlineKeyboardMarkup(rows)

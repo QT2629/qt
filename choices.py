@@ -5,6 +5,7 @@
 # иначе — в памяти разговора, до перезапуска бота.
 import grants
 import profiles
+import sitebtn
 import universities
 from formatting import b, esc
 
@@ -255,4 +256,6 @@ def keyboard(keys: list[str], lang: str, fallback: tuple[str, str] | None = None
         rows.append([Btn("🛟 " + ("Қосалқы нұсқалар" if lang == "kz" else "Запасные варианты"),
                          callback_data=f"vz:f:{fallback[0]}:{fallback[1]}")])
     rows.append([Btn(btn("chance", lang), callback_data="act:chance")])
+    if site := sitebtn.row(lang):
+        rows.append(site)
     return InlineKeyboardMarkup(rows)
