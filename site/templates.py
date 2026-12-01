@@ -118,8 +118,8 @@ def icon(name: str, cls: str = "") -> str:
 TG_PROFILE = TG_URL.replace("start=src_site", "start=go_profile")
 TG_CHANCE = TG_URL.replace("start=src_site", "start=go_chance")
 
-_TOPNAV = (("all", "", "Все вузы"), ("special", "osobyi-priem/", "Особый приём"), ("fav", "moe/", "Избранное"),
-           ("about", "o-proekte/", "О проекте"))
+_TOPNAV = (("all", "", "Все вузы"), ("special", "osobyi-priem/", "Особый приём"), ("notif", "sroki/", "Сроки ЕНТ"),
+           ("fav", "profil/", "Профиль"), ("about", "o-proekte/", "О проекте"))
 
 
 def _tabbar(b: str, active: str) -> str:
@@ -128,9 +128,8 @@ def _tabbar(b: str, active: str) -> str:
         return f'<a href="{href}"{cur}{extra}>{icon(ic)}<span>{label}</span></a>'
     return ('<nav class="tabbar" aria-label="Меню"><div class="tabbar-inner">'
             + tab("home", f"{b}/", "home", "Главная")
-            + tab("fav", f"{b}/moe/", "heart", "Избранное")
-            + tab("notif", f"{b}/sroki/", "bell", "Уведомления")
-            + tab("profile", TG_PROFILE, "user", "Профиль", ' class="tg-ask" rel="noopener"')
+            + tab("notif", f"{b}/sroki/", "bell", "Сроки")
+            + tab("fav", f"{b}/profil/", "user", "Профиль")
             + "</div></nav>")
 
 

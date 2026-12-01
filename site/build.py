@@ -114,7 +114,14 @@ def country_block(gop: str) -> str:
 
 def dl(rows) -> str:
     rows = [(k, v) for k, v in rows if v]
-    return "<dl class='facts'>" + "".join(f"<dt>{esc(k)}</dt><dd>{v}</dd>" for k, v in rows) + "</dl>" if rows else ""
+    def ico(k):
+        kl = k.lower()
+        for key, i in (("город", "📍"), ("тип", "🏛"), ("сайт", "🌐"), ("приёмн", "📞"), ("програм", "📋"), ("цен", "💰"), ("стоим", "💰"),
+                       ("срок", "📅"), ("язык", "🗣"), ("общеж", "🏠"), ("грант", "🎓"), ("балл", "🎯"), ("ент", "📝")):
+            if key in kl:
+                return i + " "
+        return ""
+    return "<dl class='facts'>" + "".join(f"<dt>{ico(k)}{esc(k)}</dt><dd>{v}</dd>" for k, v in rows) + "</dl>" if rows else ""
 
 
 def uni_titles(u: dict) -> str:
@@ -376,7 +383,7 @@ def path_card(base: str, sch: dict) -> str:
 <div class="path-stats">
 <a class="stat tg-ask" href="{TG_CHANCE}" rel="noopener"><span class="label">Шанс на грант</span><span class="value accent">Посчитать</span><span class="hint">итоги 2026</span></a>
 <a class="stat" href="{b}/sroki/"><span class="label">Дедлайн ЕНТ</span><span class="value" id="dl-stat">{esc(dl_value)}</span><span class="hint" id="dl-stat-hint">заявления</span></a>
-<a class="stat" href="{b}/moe/"><span class="label">Сохранено</span><span class="value" id="fav-count">—</span><span class="hint" id="fav-hint">вузов</span></a>
+<a class="stat" href="{b}/profil/"><span class="label">Сохранено</span><span class="value" id="fav-count">—</span><span class="hint" id="fav-hint">вузов</span></a>
 </div>
 <a class="btn btn-block tg-ask" href="{TG_PROFILE}" rel="noopener">{icon("user", "sm")}Мой профиль</a>
 </section>"""
@@ -468,16 +475,45 @@ def about_page(base: str, n_u: int, n_p: int) -> str:
                 "почему важно уточнять в приёмной, как мы относимся ко всем вузам одинаково.", body, active="about")
 
 
-def moe_page(base: str) -> str:
-    """Избранное: список подгружает auth.js для человека, вошедшего через Telegram."""
-    body = [crumbs(base, [("Избранное", None)]), "<h1>Избранное</h1>",
+def profile_page(base: str) -> str:
+    """Профиль: «Мой ЕНТ» (дата и время, обратный отсчёт; хранится в браузере) и избранное (подгружает auth.js)."""
+    sch = ent_schedule()
+    sessions = {k: {"name": v["name_ru"], "ts": v["test_start"], "te": v["test_end"]} for k, v in sch["sessions"].items()}
+    body = (crumbs(base, [("Профиль", None)]) + "<h1>Профиль</h1>"
+            "<section class='card'><h2>Мой ЕНТ</h2>"
+            "<p class='small muted'>Введите дату и время тестирования из билета ЕНТ: сайт запомнит их в этом браузере и покажет, сколько осталось.</p>"
+            "<div class='ent-form'><label>Дата ЕНТ<input type='date' id='ent-date'></label>"
+            "<label>Время начала<input type='time' id='ent-time' value='09:00'></label>"
+            "<label>Пункт тестирования (по желанию)<input type='text' id='ent-place' maxlength='80' placeholder='Город, адрес, аудитория'></label>"
+            "<button class='btn' id='ent-save' type='button'>Сохранить</button>"
+            "<button class='btn btn-ghost' id='ent-clear' type='button'>Удалить</button></div>"
+            "<div id='ent-out' hidden><div class='ent-count'><div><b id='c-d'>0</b><span>дней</span></div>"
+            "<div><b id='c-h'>0</b><span>часов</span></div><div><b id='c-m'>0</b><span>минут</span></div></div>"
+            "<p id='ent-line'></p><p id='ent-msg' class='ent-msg' hidden></p>"
+            "<p><a class='btn' id='ent-ics' href='#'>Добавить в календарь</a></p></div>"
+            f"<p class='small'><a href='{esc(base)}/sroki/'>Все сроки ЕНТ</a></p></section>"
+            "<section class='card'><h2>Избранное</h2>"
             f'<div id="fav-root" data-base="{esc(base)}">'
             '<p id="fav-status" class="muted">Загрузка…</p><ul id="fav-list" class="plist"></ul>'
-            '<section id="fav-guest" class="card note" hidden><p>Избранное доступно, когда сайт открыт из Telegram-бота: '
+            '<div id="fav-guest" class="note" hidden><p>Избранное доступно, когда сайт открыт из Telegram-бота: '
             'так сайт узнаёт вас без пароля. Откройте бота и нажмите кнопку «🌐 Сайт» рядом с полем ввода.</p>'
-            f"<p>{tg_button()}</p></section></div>"]
-    return page(base, "Избранное — Pro4U", "Избранные вузы и программы: личная страница в Telegram-боте Pro4U.",
-                "\n".join(body), active="fav")
+            f"<p>{tg_button()}</p></div></div></section>"
+            "<section class='card'><h2>Напоминания и шанс на грант</h2><p class='small muted'>Напоминания о регистрации и тестировании, "
+            "расчёт шанса на грант и ваши настройки находятся в профиле бота.</p>"
+            f"<p><a class='btn tg-ask' href='{TG_PROFILE}' rel='noopener'>Открыть профиль в боте</a></p></section>"
+            f"<script>window.ENT_SESSIONS={json.dumps(sessions, ensure_ascii=False)};</script>")
+    end = f'<script src="{esc(base)}/static/myent.js" defer></script>\n'
+    return page(base, "Профиль — Pro4U", "Ваш профиль: дата и время ЕНТ с обратным отсчётом и избранные вузы и программы.",
+                body, body_end=end, active="fav")
+
+
+def redirect_page(base: str) -> str:
+    url = f"{base}/profil/"
+    return (f'<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">'
+            f'<title>Профиль — Pro4U</title><meta name="description" content="Профиль: ваш ЕНТ и избранное.">'
+            f'<meta http-equiv="refresh" content="0; url={esc(url)}"><link rel="canonical" href="{esc(url)}">'
+            f'<script>location.replace({json.dumps(url)});</script></head>'
+            f'<body><p><a href="{esc(url)}">Перейти в профиль</a></p></body></html>')
 
 
 def write(path: Path, content: str):
@@ -532,7 +568,8 @@ def main():
         warn(f"{len(no_ent)} программ без ent_subjects (у вузов-филиалов; строка ЕНТ скрыта), например {no_ent[:3]}")
     write(out / "osobyi-priem" / "index.html", special_page(base, unis)); count += 1
     write(out / "o-proekte" / "index.html", about_page(base, len(unis), n_prog)); count += 1
-    write(out / "moe" / "index.html", moe_page(base)); count += 1
+    write(out / "profil" / "index.html", profile_page(base)); count += 1
+    write(out / "moe" / "index.html", redirect_page(base)); count += 1  # старый адрес (бот открывает /moe/)
     write(out / "sroki" / "index.html", sroki_page(base)); count += 1
     write(out / "data" / "index.json",
           json.dumps({"generated": date.today().isoformat(), "unis": index}, ensure_ascii=False, separators=(",", ":")))

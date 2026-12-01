@@ -1,8 +1,8 @@
 /* Pro4U — общий стиль сайта и Mini App: светлый лавандовый фон, белые карточки, один фиолетовый акцент.
    Без градиентов и декоративных полос; тени лёгкие. Ширина контента до 760px, на телефоне отступы 16px. */
 :root{
-  --bg:#f7f6fc;--card:#fff;--line:#ebe8f5;--fg:#1d1b29;--muted:#6b6880;--faint:#9a97ad;
-  --acc:#6d4ae0;--acc-hover:#5c3bcc;--acc-soft:#f0ecfd;--acc-fg:#fff;
+  --bg:#f4f3fb;--card:#fff;--line:#ebe8f5;--fg:#1d1b29;--muted:#6b6880;--faint:#9a97ad;
+  --acc:#7a63e3;--acc-hover:#6951d4;--acc-soft:#ece8fc;--acc-fg:#fff;
   --note:#faf9ff;--note-line:#e2dcf7;--warn:#fff6f5;--warn-line:#f3d5d2;
   --radius:12px;--radius-sm:8px;--shadow:0 1px 2px rgba(29,27,41,.04);
   --tabbar-h:58px;--safe-bottom:env(safe-area-inset-bottom,0px);
@@ -109,3 +109,20 @@ th{color:var(--muted);font-weight:500;font-size:.82rem}.num{text-align:right;whi
 
 /* ---------- Избранное ---------- */
 #fav-list a{text-decoration:none;font-weight:500}
+
+/* Пастельные акценты: мягкие тона, без градиентов */
+:root{--p-lav:#ebe6fb;--p-mint:#e2f5ee;--p-peach:#fdebe2;--p-sky:#e3f0fc;--p-lemon:#fbf4d9;--ink:#2b2540}
+.path-stats .stat:nth-child(1){background:var(--p-lav)}.path-stats .stat:nth-child(2){background:var(--p-peach)}.path-stats .stat:nth-child(3){background:var(--p-mint)}
+.card.deadline{background:var(--p-sky)}
+.site-footer{background:var(--p-lav)}
+.topnav a[aria-current=page]{background:var(--p-lav)}
+/* Профиль: Мой ЕНТ */
+.ent-form{display:flex;flex-wrap:wrap;gap:12px;align-items:flex-end;margin:12px 0}
+.ent-form label{display:flex;flex-direction:column;gap:4px;font-weight:600;font-size:.9rem}
+.ent-form input{font:inherit;padding:10px 12px;border:1px solid var(--line);border-radius:var(--radius-sm);background:#fff;color:var(--fg);min-width:150px}
+.ent-count{display:flex;gap:10px;flex-wrap:wrap;margin:14px 0}
+.ent-count div{background:var(--p-lav);border-radius:14px;padding:12px 18px;text-align:center;min-width:84px}
+.ent-count div:nth-child(2){background:var(--p-sky)}.ent-count div:nth-child(3){background:var(--p-mint)}
+.ent-count b{display:block;font-size:1.7rem;line-height:1.1;color:var(--ink)}.ent-count span{font-size:.85rem;color:var(--ink)}
+.ent-msg{padding:10px 14px;border-radius:var(--radius-sm);background:var(--p-lemon);color:var(--ink)}
+.btn-ghost{background:#fff;color:var(--acc);border:1px solid var(--note-line)}.btn-ghost:hover{background:var(--acc-soft)}
