@@ -91,7 +91,9 @@
   // Возвращает {items: [{uni, progs, listed}], programs: M}
   function filterUnis(unis, state) {
     var ws = words(state.q);
-    var progFilter = !!(state.ent || state.gop);
+    // направлений можно выбрать несколько: state.gop — коды групп через запятую («B057,B058»)
+    var gopSet = state.gop ? String(state.gop).split(',').filter(Boolean) : [];
+    var progFilter = !!(state.ent || gopSet.length);
     var items = [];
     var total = 0;
     unis.forEach(function (u) {
@@ -101,7 +103,7 @@
       var restWords = ws.filter(function (w) { return !hit(u._t, w); });
       var progs = (u.programs || []).filter(function (p) {
         if (state.ent && p.ent !== state.ent) return false;
-        if (state.gop && p.gop !== state.gop) return false;
+        if (gopSet.length && gopSet.indexOf(p.gop) === -1) return false;
         for (var i = 0; i < restWords.length; i++) {
           if (!hit(p._t, restWords[i])) return false;
         }
@@ -319,7 +321,6 @@
     }
     var city = select('Все города', opt.cities);
     var ent = select('Любые предметы', opt.ents);
-    var gop = select('Все группы программ', opt.gops);
 
     var spec = el('input');
     spec.type = 'checkbox';
@@ -336,7 +337,6 @@
     var filters = el('div', 'srch-filters');
     filters.appendChild(field('Город', city, 'srch-city'));
     filters.appendChild(field('Предметы ЕНТ', ent, 'srch-ent'));
-    filters.appendChild(field('Группа программ', gop, 'srch-gop'));
 
     var gopChips = el('div', 'srch-gopchips');
     gopChips.hidden = true;
@@ -398,7 +398,11 @@
     q.value = state.q;
     city.value = state.city; if (city.value !== state.city) state.city = '';
     ent.value = state.ent; if (ent.value !== state.ent) state.ent = '';
-    gop.value = state.gop; if (gop.value !== state.gop) state.gop = '';
+    var knownGop = {};
+    opt.gops.forEach(function (g) { knownGop[g.value] = 1; });
+    var gopSel = String(state.gop || '').split(',').filter(function (g) { return knownGop[g]; });  // выбранные направления
+    var gopAll = false;  // показывать все направления или только самые крупные
+    state.gop = gopSel.join(',');
     spec.checked = state.special;
     if (state.city || state.ent || state.gop || state.special) panel.hidden = false;
 
@@ -447,7 +451,25 @@
       main.appendChild(meta);
       if (item.listed && n) {
         var ul = el('ul', 'srch-progs');
-        item.progs.slice(0, PREVIEW).forEach(function (p) { ul.appendChild(programLink(p)); });
+        item.progs.forEach(function (p, i) {
+          var li = programLink(p);
+          if (i >= PREVIEW) li.hidden = true;   // остальные раскрываются кнопкой «Показать все»
+          ul.appendChild(li);
+        });
+        if (n > PREVIEW) {
+          var mli = el('li', 'srch-prog-more');
+          var mb = el('button', 'srch-linkbtn', 'Показать все ' + n);
+          mb.type = 'button';
+          mb.setAttribute('aria-expanded', 'false');
+          mb.addEventListener('click', function () {
+            var open = mb.getAttribute('aria-expanded') === 'true';
+            ul.querySelectorAll('.srch-prog').forEach(function (li, i) { if (i >= PREVIEW) li.hidden = open; });
+            mb.setAttribute('aria-expanded', open ? 'false' : 'true');
+            mb.textContent = open ? 'Показать все ' + n : 'Свернуть';
+          });
+          mli.appendChild(mb);
+          ul.appendChild(mli);
+        }
         main.appendChild(ul);
       }
       c.appendChild(main);
@@ -489,33 +511,62 @@
     }
 
     function refreshOptions() {
-      var curE = ent.value, curG = gop.value, curC = city.value, sp = spec.checked;
+      var curE = ent.value, curC = city.value, sp = spec.checked;
       var gc = {}, ec = {};
       unis.forEach(function (u) {
         if (curC && u.city !== curC) return;
         if (sp && !u.special) return;
         (u.programs || []).forEach(function (p) {
           if (p.gop && (!curE || p.ent === curE)) gc[p.gop] = (gc[p.gop] || 0) + 1;
-          if (p.ent && (!curG || p.gop === curG)) ec[p.ent] = (ec[p.ent] || 0) + 1;
+          if (p.ent && (!gopSel.length || gopSel.indexOf(p.gop) !== -1)) ec[p.ent] = (ec[p.ent] || 0) + 1;
         });
       });
+      // выбранные направления, которых нет при нынешнем городе и предметах, снимаем
+      gopSel = gopSel.filter(function (g) { return gc[g]; });
       var gl = opt.gops.filter(function (g) { return gc[g.value]; });
-      fill(gop, 'Все группы программ', gl.map(function (g) { return { value: g.value, label: g.label + ' (' + gc[g.value] + ')' }; }), curG);
       fill(ent, 'Любые предметы', opt.ents.filter(function (e) { return ec[e]; })
         .map(function (e) { return { value: e, label: e + ' (' + ec[e] + ')' }; }), curE);
       gopChips.textContent = '';
-      if (ent.value) {
-        gopChips.hidden = false;
-        gopChips.appendChild(el('p', 'srch-gopchips-title', 'Подходит по этим предметам — выберите направление:'));
-        var r = el('div', 'srch-gopchips-row');
-        gl.forEach(function (g) {
-          var b = el('button', 'srch-gopchip' + (gop.value === g.value ? ' is-on' : ''), g.label + ' · ' + gc[g.value]);
-          b.type = 'button';
-          b.addEventListener('click', function () { gop.value = gop.value === g.value ? '' : g.value; update(); });
-          r.appendChild(b);
+      if (!gl.length) { gopChips.hidden = true; return; }
+      gopChips.hidden = false;
+      gopChips.appendChild(el('p', 'srch-gopchips-title', (ent.value
+        ? 'Подходит по этим предметам — выберите направления (можно несколько):'
+        : 'Направления — можно выбрать несколько:')));
+      // сначала выбранные, потом самые крупные по числу программ
+      var sorted = gl.slice().sort(function (a, b) {
+        var sa = gopSel.indexOf(a.value) !== -1 ? 0 : 1, sb = gopSel.indexOf(b.value) !== -1 ? 0 : 1;
+        return sa - sb || gc[b.value] - gc[a.value] || (a.value < b.value ? -1 : 1);
+      });
+      var LIMIT = 12;
+      var visible = gopAll ? sorted : sorted.filter(function (g, i) { return i < LIMIT || gopSel.indexOf(g.value) !== -1; });
+      var r = el('div', 'srch-gopchips-row');
+      visible.forEach(function (g) {
+        var on = gopSel.indexOf(g.value) !== -1;
+        var b = el('button', 'srch-gopchip' + (on ? ' is-on' : ''), g.label + ' · ' + gc[g.value]);
+        b.type = 'button';
+        b.setAttribute('aria-pressed', on ? 'true' : 'false');
+        b.addEventListener('click', function () {
+          var i = gopSel.indexOf(g.value);
+          if (i === -1) gopSel.push(g.value); else gopSel.splice(i, 1);
+          update();
         });
-        gopChips.appendChild(r);
-      } else gopChips.hidden = true;
+        r.appendChild(b);
+      });
+      gopChips.appendChild(r);
+      var tools = el('div', 'srch-gopchips-tools');
+      if (sorted.length > LIMIT) {
+        var tg = el('button', 'srch-linkbtn', gopAll ? 'Свернуть список' : 'Показать все направления (' + sorted.length + ')');
+        tg.type = 'button';
+        tg.addEventListener('click', function () { gopAll = !gopAll; refreshOptions(); });
+        tools.appendChild(tg);
+      }
+      if (gopSel.length) {
+        var cl = el('button', 'srch-linkbtn', 'Снять выбор (' + gopSel.length + ')');
+        cl.type = 'button';
+        cl.addEventListener('click', function () { gopSel = []; update(); });
+        tools.appendChild(cl);
+      }
+      if (tools.childNodes.length) gopChips.appendChild(tools);
     }
 
     function update() {
@@ -523,7 +574,7 @@
       state.q = q.value;
       state.city = city.value;
       state.ent = ent.value;
-      state.gop = gop.value;
+      state.gop = gopSel.join(',');
       state.special = spec.checked;
       try {
         history.replaceState(null, '', location.pathname + buildSearch(state) + location.hash);
@@ -553,7 +604,7 @@
       timer = setTimeout(update, 150);
     });
     clear.addEventListener('click', function () { q.value = ''; update(); q.focus(); });
-    [city, ent, gop, spec].forEach(function (c) { c.addEventListener('change', update); });
+    [city, ent, spec].forEach(function (c) { c.addEventListener('change', update); });
     showMore.addEventListener('click', function () {
       var before = list.childNodes.length;
       shown += PAGE;
@@ -563,7 +614,7 @@
       if (link) link.focus();
     });
     reset.addEventListener('click', function () {
-      q.value = ''; city.value = ''; ent.value = ''; gop.value = ''; spec.checked = false;
+      q.value = ''; city.value = ''; ent.value = ''; gopSel = []; spec.checked = false;
       update();
     });
 

@@ -41,7 +41,12 @@
 .srch-gopchip{font:inherit;font-size:.8rem;cursor:pointer;padding:5px 10px;border-radius:999px;border:1px solid var(--line);background:var(--card);color:var(--fg);text-align:left}
 .srch-gopchip:hover{border-color:var(--acc)}
 .srch-gopchip.is-on{background:var(--acc);color:#fff;border-color:var(--acc)}
-@media(min-width:640px){.srch-filters{grid-template-columns:repeat(3,1fr)}}
+.srch-gopchips-tools{display:flex;flex-wrap:wrap;gap:14px;margin-top:8px}
+.srch-linkbtn{font:inherit;font-size:.85rem;font-weight:600;color:var(--acc);background:none;border:0;padding:6px 0;cursor:pointer;min-height:32px}
+.srch-linkbtn:hover{text-decoration:underline}
+.srch-prog-more{list-style:none;margin-left:-18px}
+.srch-prog[hidden]{display:none}
+@media(min-width:640px){.srch-filters{grid-template-columns:repeat(2,1fr)}}
 
 /* Популярные направления */
 .srch-dirs{margin-top:20px}
