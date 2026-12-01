@@ -109,6 +109,15 @@
         }
         return true;
       });
+      // Слово запроса совпало и с названием вуза («Almaty Management University» на «менеджмент»): всё равно
+      // перечисляем программы, где оно тоже есть, — иначе у такого вуза видно только «26 программ» без единой.
+      var byName = false;
+      if (ws.length && !progFilter && !restWords.length) {
+        var named = (u.programs || []).filter(function (p) {
+          return ws.every(function (w) { return hit(p._t, w); });
+        });
+        if (named.length) { progs = named; byName = true; }
+      }
       if (progs.length === 0) {
         // вуз без подходящих программ показываем, только если фильтры по программам не заданы
         // и запрос целиком совпал с самим вузом
@@ -116,7 +125,7 @@
         if (ws.length && uniWords.length !== ws.length) return;
       }
       // программы перечисляем, если запрос/фильтр что-то сужает на уровне программ
-      var listed = progFilter || restWords.length > 0;
+      var listed = progFilter || restWords.length > 0 || byName;
       items.push({ uni: u, progs: progs, listed: listed });
       total += progs.length;
     });
@@ -150,14 +159,15 @@
     unis.forEach(function (u) {
       if (u.city) cities[u.city] = 1;
       (u.programs || []).forEach(function (p) {
-        if (p.ent) ents[p.ent] = 1;
+        if (p.ent) ents[p.ent] = (ents[p.ent] || 0) + 1;
         if (p.gop) gops[p.gop] = p.gop_name || '';
       });
     });
     var cmp = function (a, b) { return a.localeCompare(b, 'ru'); };
     return {
       cities: Object.keys(cities).sort(cmp),
-      ents: Object.keys(ents).sort(cmp),
+      // самые частые пары предметов — первыми (а не по алфавиту)
+      ents: Object.keys(ents).sort(function (a, b) { return ents[b] - ents[a] || cmp(a, b); }),
       gops: Object.keys(gops).sort().map(function (g) {
         return { value: g, label: gops[g] ? g + ' — ' + gops[g] : g };
       })
