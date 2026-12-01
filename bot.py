@@ -34,6 +34,7 @@ from telegram.ext import (
     filters,
 )
 
+import broadcast
 import catalog
 import choices
 import config
@@ -551,6 +552,7 @@ async def set_commands(app: Application) -> None:
         BotCommand("progress", "Мои пробники: баллы и график роста"),
         BotCommand("creative", "Творческие экзамены: что сдавать, сроки, баллы"),
         BotCommand("site", "Сайт: вузы, программы, избранное"),
+        BotCommand("news", "Рассылка по понедельникам и пятницам: вкл/выкл"),
         BotCommand("lang", "Сменить язык"),
         BotCommand("reset", "Начать разговор заново"),
         BotCommand("delete_me", "Удалить мои данные"),
@@ -632,6 +634,16 @@ async def partner_link(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
         "в /stats, блок «🔗 Кто сколько привёл».", disable_web_page_preview=True)
 
 
+async def news_job(context: ContextTypes.DEFAULT_TYPE) -> None:
+    await broadcast.send_all(context, ent_countdown)
+
+
+async def news_test(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    """/newstest — только для администраторов: показывает тексты рассылки себе."""
+    if update.effective_user.id in config.ADMIN_IDS:
+        await broadcast.test_to_admin(update, context, ent_countdown)
+
+
 async def weekly_report(context: ContextTypes.DEFAULT_TYPE) -> None:
     """Каждый понедельник в 10:00 по Алматы — отчёт администраторам: новые люди, ссылки команды, возвраты."""
     text = stats.summary(7)
@@ -689,6 +701,9 @@ async def _on_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
         if pending and await send_site_ctx(context, chat_id, lang, pending):
             return
         await context.bot.send_message(chat_id, t(lang, "welcome"), reply_markup=start_keyboard(lang))
+
+    elif data == "nw:off":  # «Не присылать такие сообщения» под рассылкой
+        await broadcast.on_off_button(query, context)
 
     elif data.startswith("sq:"):  # вопрос по странице сайта, с которой пришли
         qs = context.user_data.get("site_qs") or []
@@ -1147,6 +1162,8 @@ def main() -> None:
     app.add_handler(CommandHandler("vuz", vuz_command))
     app.add_handler(CommandHandler("creative", creative_command))
     app.add_handler(CommandHandler("site", site_command))
+    app.add_handler(CommandHandler("news", broadcast.toggle))
+    app.add_handler(CommandHandler("newstest", news_test))
     app.add_handler(CommandHandler("help", help_command))
     app.add_handler(CommandHandler("credits", credits_command))
     app.add_handler(CommandHandler("photos", photos_command))
@@ -1166,6 +1183,8 @@ def main() -> None:
     app.job_queue.run_daily(profile_bot.daily_reminders, time=time(10, 0, tzinfo=timezone(timedelta(hours=5))))
     # Каждые 10 минут — напоминание в день ЕНТ за 2 часа до начала (09:00 или 14:00).
     app.job_queue.run_repeating(profile_bot.exam_day_reminders, interval=600, first=45)
+    # Понедельник и пятница, 10:00 по Алматы — рассылка всем пользователям (отписка: кнопка или /news).
+    app.job_queue.run_daily(news_job, time=time(10, 0, tzinfo=timezone(timedelta(hours=5))), days=(0, 4))
     # Каждый понедельник в 10:00 по Алматы — итоги недели администраторам.
     app.job_queue.run_daily(weekly_report, time=time(10, 0, tzinfo=timezone(timedelta(hours=5))), days=(0,))
     # Через минуту после запуска — новое меню всем, у кого оно устарело.
