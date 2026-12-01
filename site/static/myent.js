@@ -41,13 +41,15 @@
     var ics = "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Pro4U//ENT//RU\r\nBEGIN:VEVENT\r\nUID:ent-" + v.date + "@pro4u\r\nDTSTAMP:" +
       f(new Date()) + "\r\nDTSTART:" + f(target) + "\r\nDTEND:" + f(end) + "\r\nSUMMARY:ЕНТ\r\nLOCATION:" + (v.place || "").replace(/[,;\\]/g, " ") +
       "\r\nBEGIN:VALARM\r\nTRIGGER:-P1D\r\nACTION:DISPLAY\r\nDESCRIPTION:ЕНТ завтра\r\nEND:VALARM\r\nEND:VEVENT\r\nEND:VCALENDAR";
+    var tg = $("ent-tg");
+    if (tg) tg.href = tg.getAttribute("data-tg") + v.date + "_" + (v.time || "09:00").replace(":", "");
     var a = $("ent-ics");
     a.href = "data:text/calendar;charset=utf-8," + encodeURIComponent(ics);
     a.setAttribute("download", "ent.ics");
   }
 
   var v0 = load();
-  if (v0) { $("ent-date").value = v0.date || ""; $("ent-time").value = v0.time || "09:00"; $("ent-place").value = v0.place || ""; }
+  if (v0) { $("ent-date").value = v0.date || ""; $("ent-time").value = v0.time === "14:00" ? "14:00" : "09:00"; $("ent-place").value = v0.place || ""; }
   $("ent-save").addEventListener("click", function () {
     var d = $("ent-date").value;
     if (!d) { $("ent-date").focus(); return; }

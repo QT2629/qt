@@ -392,6 +392,8 @@ def _site_ctx(payload: str, lang: str) -> tuple[str, list[str], str | None] | No
 async def send_site_ctx(context: ContextTypes.DEFAULT_TYPE, chat_id: int, lang: str, payload: str) -> bool:
     """Человек пришёл с сайта: показываем вопросы по странице, на которой он был. Вернёт True, если показали.
     go_profile / go_chance — кнопки «Мой профиль» и «Шанс на грант» на сайте: сразу открываем нужный раздел."""
+    if payload.startswith("ent_"):  # «Напомнить в Telegram» на странице «Мой ЕНТ»
+        return await profile_bot.apply_site_exam(context, chat_id, lang, payload)
     if payload == "go_profile":
         await profile_bot.show_page(context, chat_id, lang)
         return True
@@ -425,7 +427,7 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     stats.log_event(update.effective_user.id, "start", "new" if is_new else "")
     context.user_data["history"] = []
     context.user_data["recent"] = []
-    if payload.startswith(("p_", "u_", "go_")):  # пришли с сайта: со страницы вуза/программы или кнопкой раздела
+    if payload.startswith(("p_", "u_", "go_", "ent_")):  # пришли с сайта: со страницы вуза/программы или кнопкой раздела
         stats.log_event(update.effective_user.id, "src_site_page", payload[:40])
         if "lang" in context.user_data:  # язык уже выбран — сразу вопросы по странице
             lang = get_lang(context)
@@ -1162,6 +1164,8 @@ def main() -> None:
                 config.AI_PROVIDER, config.AI_MODEL, config.DAILY_AI_LIMIT)
     # Напоминания о сроках ЕНТ и просьбы внести баллы — каждый день в 10:00 по Алматы.
     app.job_queue.run_daily(profile_bot.daily_reminders, time=time(10, 0, tzinfo=timezone(timedelta(hours=5))))
+    # Каждые 10 минут — напоминание в день ЕНТ за 2 часа до начала (09:00 или 14:00).
+    app.job_queue.run_repeating(profile_bot.exam_day_reminders, interval=600, first=45)
     # Каждый понедельник в 10:00 по Алматы — итоги недели администраторам.
     app.job_queue.run_daily(weekly_report, time=time(10, 0, tzinfo=timezone(timedelta(hours=5))), days=(0,))
     # Через минуту после запуска — новое меню всем, у кого оно устарело.
