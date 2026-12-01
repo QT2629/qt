@@ -3,6 +3,7 @@
 # дальше бот помнит его и не спрашивает снова. Сюда же вносятся баллы пробных тестов и ЕНТ,
 # отсюда — график роста и напоминания о регистрации и тестировании.
 import logging
+from datetime import datetime
 import re
 
 from telegram import InlineKeyboardButton as Btn
@@ -82,6 +83,12 @@ T = {
         "q_exam_date": "Напиши дату своего ЕНТ, например: 15.05 (дату и время видно в UTO после регистрации). "
                        "Если сдаёшь несколько ЕНТ — внеси каждую дату по очереди.",
         "b_clear_dates": "🗑 Очистить мои даты", "dates_cleared": "Даты ЕНТ удалены.",
+        "q_exam_time": "Во сколько начинается твоё тестирование? Время указано в билете в UTO.",
+        "b_t9": "🕘 09:00", "b_t14": "🕑 14:00", "b_tunk": "Не знаю",
+        "exam_time_set": "Готово! Напомню за неделю, за 3 дня и за день, а в день ЕНТ — за 2 часа до начала ({time}) 🔔",
+        "exam_time_unk": "Хорошо, время можно указать позже: Профиль → Моя дата ЕНТ. Напомню за неделю, за 3 дня и за день.",
+        "exam_from_site": "🔔 Записал твоё ЕНТ: <b>{when}</b>. Напомню за неделю, за 3 дня и за день, а в день ЕНТ — за 2 часа до начала.",
+        "r_exam_day": "🔔 Сегодня ЕНТ в <b>{time}</b>! Выходи заранее, возьми удостоверение личности и билет из UTO. Удачи 🍀",
         "q_score_mock": (
             "Внеси баллы пробного теста.\n\n"
             "Одним числом — общий балл, например: <b>104</b>\n"
@@ -221,6 +228,12 @@ T = {
         "s_none": "таңдалмады",
         "q_exam_date": "ҰБТ күніңізді жазыңыз, мысалы: 15.05 (тіркелгеннен кейін күні мен уақыты UTO-да көрінеді). "
                        "Бірнеше ҰБТ тапсырсаңыз — әр күнді кезекпен енгізіңіз.",
+        "q_exam_time": "Тестілеуіңіз қашан басталады? Уақыты UTO-дағы билетте көрсетілген.",
+        "b_t9": "🕘 09:00", "b_t14": "🕑 14:00", "b_tunk": "Білмеймін",
+        "exam_time_set": "Дайын! ҰБТ-ға бір апта, 3 күн және бір күн қалғанда, ал ҰБТ күні басталуына 2 сағат қалғанда ({time}) еске саламын 🔔",
+        "exam_time_unk": "Жақсы, уақытты кейін көрсетуге болады: Профиль → ҰБТ күнім. Бір апта, 3 күн және бір күн қалғанда еске саламын.",
+        "exam_from_site": "🔔 ҰБТ-ңызды жазып алдым: <b>{when}</b>. Бір апта, 3 күн және бір күн қалғанда, ал ҰБТ күні басталуына 2 сағат қалғанда еске саламын.",
+        "r_exam_day": "🔔 Бүгін ҰБТ, сағат <b>{time}</b>! Ертерек шығыңыз, жеке куәлік пен UTO-дағы билетті алыңыз. Сәттілік 🍀",
         "b_clear_dates": "🗑 Күндерімді өшіру", "dates_cleared": "ҰБТ күндері өшірілді.",
         "q_score_mock": (
             "Сынақ тестінің баллын енгізіңіз.\n\n"
@@ -498,11 +511,11 @@ def page_text(p: dict, lang: str) -> str:
         status = t(lang, f"st_{st['stage']}").format(d=days_word(st["days"], lang), date=st["date"].strftime("%d.%m"))
         approx = t(lang, "approx") if not profiles.schedule().get("confirmed") and st["stage"] != "done" else ""
         lines.append(t(lang, "session_line").format(name=b(st["name_kz" if lang == "kz" else "name_ru"]), status=status) + approx)
-    for exam in profiles.exam_dates(p):
+    for exam, tm in profiles.exam_slots(p):
         left = (exam - profiles.today()).days
         when = t(lang, "exam_today") if left == 0 else t(lang, "exam_past") if left < 0 else \
             t(lang, "exam_left").format(d=days_word(left, lang))
-        lines.append(t(lang, "exam").format(date=fmt_date(exam), left=when))
+        lines.append(t(lang, "exam").format(date=fmt_date(exam) + (f", {tm}" if tm else ""), left=when))
     lines.append("")
     mocks = [r for r in rows if r["kind"] == "mock"]
     ents = [r for r in rows if r["kind"] == "ent"]
@@ -645,6 +658,59 @@ async def ask(context: ContextTypes.DEFAULT_TYPE, chat_id: int, lang: str, field
         await context.bot.send_message(chat_id, t(lang, f"q_{field}"), reply_markup=kb)
 
 
+async def ask_exam_time(context: ContextTypes.DEFAULT_TYPE, chat_id: int, lang: str, d) -> None:
+    """После даты ЕНТ спрашиваем смену: 09:00 или 14:00 (по ней считаем напоминание в день экзамена)."""
+    iso = d.isoformat()
+    kb = Kb([[Btn(t(lang, "b_t9"), callback_data=f"pf:et:{iso}:0900"), Btn(t(lang, "b_t14"), callback_data=f"pf:et:{iso}:1400")],
+             [Btn(t(lang, "b_tunk"), callback_data=f"pf:et:{iso}:none")]])
+    await context.bot.send_message(chat_id, t(lang, "q_exam_time"), reply_markup=kb)
+
+
+async def apply_site_exam(context: ContextTypes.DEFAULT_TYPE, chat_id: int, lang: str, payload: str) -> bool:
+    """Ссылка с сайта «ent_2027-01-15_0900»: записываем дату и время ЕНТ в профиль (при необходимости — после согласия)."""
+    m = re.fullmatch(r"ent_(\d{4}-\d{2}-\d{2})_(0900|1400)", payload)
+    if not m:
+        return False
+    try:
+        d = profiles.date.fromisoformat(m.group(1))
+    except ValueError:
+        return False
+    tm = f"{m.group(2)[:2]}:{m.group(2)[2:]}"
+    if profiles.get(chat_id):
+        await save_site_exam(context, chat_id, lang, d, tm)
+    else:
+        context.user_data["pf_pending_exam"] = (d.isoformat(), tm)
+        kb = Kb([[Btn(t(lang, "agree"), callback_data="pf:consent")], [Btn(t(lang, "later"), callback_data="pf:later")]])
+        await context.bot.send_message(chat_id, t(lang, "consent"), reply_markup=kb)
+    return True
+
+
+async def save_site_exam(context: ContextTypes.DEFAULT_TYPE, chat_id: int, lang: str, d, tm: str) -> None:
+    profiles.add_exam_date(chat_id, d, tm)
+    profiles.update(chat_id, reminders=1)
+    stats.log_event(chat_id, "exam_from_site", tm)
+    await context.bot.send_message(chat_id, t(lang, "exam_from_site").format(when=f"{fmt_date(d)}, {tm}"),
+                                   reply_markup=back_keyboard(lang))
+
+
+async def exam_day_reminders(context: ContextTypes.DEFAULT_TYPE) -> None:
+    """Каждые 10 минут: «сегодня ЕНТ в 09:00/14:00» за 2 часа до начала."""
+    now = datetime.now(profiles.ALMATY_TZ)
+    for p in profiles.all_with_reminders():
+        lang = p.get("lang") or "ru"
+        for key, d, tm in profiles.due_exam_today(p, now):
+            if not profiles.mark_sent(p["user_id"], key):
+                continue
+            try:
+                await context.bot.send_message(p["user_id"], t(lang, "r_exam_day").format(time=tm))
+                stats.log_reminder(p["user_id"], "exam_day")
+            except Forbidden:
+                profiles.update(p["user_id"], reminders=0)
+                break
+            except Exception:
+                logger.exception("Не отправилось напоминание в день ЕНТ")
+
+
 async def next_step(context: ContextTypes.DEFAULT_TYPE, chat_id: int, lang: str, done: str) -> None:
     """После ответа: в анкете — следующий вопрос, при правке одного поля — обратно на страницу."""
     if context.user_data.get("pf_wizard") and done in WIZARD and WIZARD.index(done) + 1 < len(WIZARD):
@@ -683,6 +749,7 @@ async def on_text(context: ContextTypes.DEFAULT_TYPE, chat_id: int, lang: str, t
             await context.bot.send_message(chat_id, t(lang, "bad_date"), reply_markup=back_keyboard(lang))
             return True
         profiles.add_exam_date(chat_id, d)
+        await ask_exam_time(context, chat_id, lang, d)
     elif field in ("mock", "ent"):
         score = profiles.parse_score(text)
         if not score:
@@ -772,6 +839,11 @@ async def on_callback(update, context: ContextTypes.DEFAULT_TYPE, lang: str, sen
     if data == "pf:consent":
         profiles.create(chat_id, lang)
         stats.log_event(chat_id, "profile_created")
+        pending = context.user_data.pop("pf_pending_exam", None)
+        if pending:  # пришёл с сайта по кнопке «Напомнить»: сохраняем дату, анкету не навязываем
+            await query.edit_message_reply_markup(reply_markup=None)
+            await save_site_exam(context, chat_id, lang, profiles.date.fromisoformat(pending[0]), pending[1])
+            return
         context.user_data["pf_wizard"] = True
         await query.edit_message_reply_markup(reply_markup=None)
         await ask(context, chat_id, lang, "name")
@@ -850,6 +922,13 @@ async def on_callback(update, context: ContextTypes.DEFAULT_TYPE, lang: str, sen
     elif data == "pf:clrdates":
         profiles.update(chat_id, exam_date=None)
         await query.edit_message_text(t(lang, "dates_cleared"), reply_markup=back_keyboard(lang))
+    elif data.startswith("pf:et:"):
+        _, _, iso, hhmm = data.split(":")
+        tm = None if hhmm == "none" else f"{hhmm[:2]}:{hhmm[2:]}"
+        if tm:
+            profiles.add_exam_date(chat_id, profiles.date.fromisoformat(iso), tm)
+        await query.edit_message_text(t(lang, "exam_time_set").format(time=tm) if tm else t(lang, "exam_time_unk"),
+                                      reply_markup=back_keyboard(lang))
     elif data == "pf:examdate":
         await ask(context, chat_id, lang, "exam_date")
     elif data == "pf:card":
@@ -948,7 +1027,8 @@ def reminder_text(kind: str, data: dict, lang: str, confirmed: bool) -> tuple[st
         text = t(lang, "r_test_start").format(date=date_s, name=name) + approx
         kb = Kb([[Btn(t(lang, "b_exam"), callback_data="pf:examdate_r")]])
     elif kind == "exam":
-        text = t(lang, "r_exam").format(d=days_word(data["days"], lang), date=fmt_date(d))
+        text = t(lang, "r_exam").format(d=days_word(data["days"], lang),
+                                        date=fmt_date(d) + (f", {data['time']}" if data.get("time") else ""))
         kb = None
     else:  # ask_result
         text = t(lang, "r_result")

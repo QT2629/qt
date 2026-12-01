@@ -50,15 +50,40 @@ def user_sessions(p: dict) -> list[str]:
     return [k for k in SESSION_ORDER if k in chosen]
 
 
+EXAM_TIMES = ("09:00", "14:00")   # ЕНТ проходит в утреннюю (9:00) или дневную (14:00) смену
+
+
+def exam_slots(p: dict) -> list[tuple[date, str | None]]:
+    """Личные ЕНТ: (дата, время или None). Хранятся через запятую: «2027-01-15@14:00» или просто «2027-01-15»."""
+    slots = {}
+    for x in (p.get("exam_date") or "").split(","):
+        if x:
+            d, _, tm = x.partition("@")
+            slots[date.fromisoformat(d)] = tm if tm in EXAM_TIMES else None
+    return sorted(slots.items())
+
+
 def exam_dates(p: dict) -> list[date]:
-    """Личные даты тестирования — по одной на каждое ЕНТ (хранятся через запятую)."""
-    return sorted({date.fromisoformat(x) for x in (p.get("exam_date") or "").split(",") if x})
+    """Личные даты тестирования — по одной на каждое ЕНТ."""
+    return [d for d, _ in exam_slots(p)]
 
 
-def add_exam_date(user_id: int, d: date) -> None:
-    p = get(user_id) or {}
-    dates = sorted({*exam_dates(p), d})
-    update(user_id, exam_date=",".join(x.isoformat() for x in dates))
+def add_exam_date(user_id: int, d: date, time: str | None = None) -> None:
+    """Добавляет дату ЕНТ; время (09:00 или 14:00) необязательно, при повторе даты не затирается пустым."""
+    slots = dict(exam_slots(get(user_id) or {}))
+    slots[d] = time if time in EXAM_TIMES else slots.get(d)
+    update(user_id, exam_date=",".join(f"{x.isoformat()}@{tm}" if tm else x.isoformat() for x, tm in sorted(slots.items())))
+
+
+def due_exam_today(p: dict, now: datetime) -> list[tuple[str, date, str]]:
+    """Напоминание в день ЕНТ: за 2 часа до начала (если известно время). Вызывается каждые 10 минут."""
+    out = []
+    for d, tm in exam_slots(p):
+        if tm and d == now.date():
+            start = datetime.combine(d, datetime.strptime(tm, "%H:%M").time(), tzinfo=ALMATY_TZ)
+            if start - timedelta(hours=2) <= now < start:
+                out.append((f"exam_day:{d}:{tm}", d, tm))
+    return out
 
 
 def today() -> date:
@@ -246,10 +271,11 @@ def due_reminders(p: dict, on: date | None = None) -> list[tuple[str, str, dict]
             out.append((f"{sk}:test_start:{ts}", "test_start", {"days": 7, "date": ts, **s}))
         if te and (on - te).days == 3 and not has_date:   # дату не указал — спросим баллы после сессии
             out.append((f"{sk}:ask_result:{te}", "ask_result", s))
+    times = dict(exam_slots(p))
     for exam in mine:
         for days in (7, 3, 1):
             if (exam - on).days == days:
-                out.append((f"exam:{exam}:{days}", "exam", {"days": days, "date": exam}))
+                out.append((f"exam:{exam}:{days}", "exam", {"days": days, "date": exam, "time": times.get(exam)}))
         if (on - exam).days == 1:
             out.append((f"exam_result:{exam}", "ask_result", {"date": exam}))
     return out
