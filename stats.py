@@ -333,22 +333,40 @@ def summary(days: int = 7) -> str:
         new_by_day = dict(conn.execute(
             f"SELECT day, COUNT(*) FROM (SELECT substr(MIN(ts), 1, 10) AS day FROM events WHERE {who} GROUP BY user) "
             "GROUP BY day", args).fetchall())
-    # «Вернулись»: из тех, кто пришёл раньше сегодняшнего дня, — те, кто был больше чем в один день.
+    # Для каждого человека — все дни, когда он заходил. Первый день = когда пришёл (новый), последующие = вернулся.
     day_set: dict[str, set] = {}
     for user, day in rows:
         day_set.setdefault(user, set()).add(day)
-    older = [d for d in day_set.values() if min(d) < today]
-    back = sum(1 for d in older if len(d) > 1)
+    first = {u: min(d) for u, d in day_set.items()}
+
+    def period(start: str, end: str) -> tuple[int, int, int]:
+        """(новых, вернувшихся, всего) за дни от start до end включительно: новый — первый визит в этом периоде,
+        вернувшийся — был раньше и снова пришёл."""
+        act = [u for u, d in day_set.items() if any(start <= x <= end for x in d)]
+        n_new = sum(1 for u in act if start <= first[u] <= end)
+        return n_new, len(act) - n_new, len(act)
+
+    def day_str(i: int) -> str:
+        return (now - timedelta(days=i)).strftime("%Y-%m-%d")
+
+    def fmt(r: tuple[int, int, int]) -> str:
+        return f"новых {r[0]} · вернулись {r[1]} · всего {r[2]}"
+
+    weekdays = ("пн", "вт", "ср", "чт", "пт", "сб", "вс")
+    users_lines = [f"Всего в боте: {total:.0f}",
+                   f"Сегодня: {fmt(period(day_str(0), day_str(0)))}",
+                   f"Вчера: {fmt(period(day_str(1), day_str(1)))}",
+                   f"За {days} дн.: {fmt(period(day_str(days - 1), day_str(0)))}",
+                   "За 30 дн.: " + fmt(period(day_str(29), day_str(0))),
+                   "", "По дням:"]
+    for i in range(days):
+        d = day_str(i)
+        wd = weekdays[(now - timedelta(days=i)).weekday()]
+        users_lines.append(f"{d[8:10]}.{d[5:7]} ({wd}): {fmt(period(d, d))}")
 
     funnel_names = ("зашли", "прошли анкету", "посчитали шанс на грант", "задали вопрос ИИ")
     funnel_lines = [f"{name}: {n:.0f}" + (f" ({n / funnel[0] * 100:.0f}%)" if i and funnel[0] else "")
                     for i, (name, n) in enumerate(zip(funnel_names, funnel))]
-    day_counts = []
-    for i in range(days - 1, -1, -1):
-        day = (now - timedelta(days=i)).strftime("%Y-%m-%d")
-        day_counts.append((f"{day[8:10]}.{day[5:7]}", new_by_day.get(day, 0)))
-    growth_line = " · ".join(f"{d}: +{n}" for d, n in day_counts)
-
     warn = storage_warning()
     cost_line = f"Расходы на ИИ за {days} дней: ~${cost:.2f}" + (f" (~${cost / active:.3f} на человека)" if active else "")
     if config.AI_MODEL not in PRICES:
@@ -357,21 +375,16 @@ def summary(days: int = 7) -> str:
         "📊 Pro4U коротко (без администраторов)",
         f"Данные в базе с {first_day[8:10]}.{first_day[5:7]}.{first_day[:4]}" if first_day else "Данных пока нет",
         "",
-        f"👥 Пользователей всего: {total:.0f}",
-        f"Были сегодня: {today_users:.0f}",
-        f"Были за {days} дней: {active:.0f} (из них новых {new:.0f}, пришли раньше {active - new:.0f})",
-        f"Были за 30 дней: {active30:.0f} (из них новых {new30:.0f})",
+        "👥 ПОЛЬЗОВАТЕЛИ",
+        *users_lines,
         "",
         f"Что сделали за {days} дней (людей):",
         f"• прошли анкету: {quiz:.0f}",
         f"• посчитали шанс на грант: {chance:.0f}",
         f"• задали вопрос ИИ: {ai:.0f}",
-        f"Заходили больше одного дня (из пришедших раньше сегодняшнего дня): {back} из {len(older)}",
         "",
         "Воронка (за всё время):",
         "→ ".join(f"{line}\n" for line in funnel_lines).rstrip(),
-        "",
-        f"Новые люди по дням: {growth_line}",
         "",
         cost_line,
     ]
