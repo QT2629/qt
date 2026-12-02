@@ -95,7 +95,6 @@ def report(days: int) -> str:
         new = one("SELECT COUNT(*) FROM (SELECT user FROM events GROUP BY user HAVING MIN(ts) >= ?)")
         ai_users = one("SELECT COUNT(DISTINCT user) FROM events WHERE ts >= ? AND kind = 'ai'")
         ai = one("SELECT COUNT(*) FROM events WHERE ts >= ? AND kind = 'ai'")
-        cost = one("SELECT SUM(cost) FROM events WHERE ts >= ?")
         chances = one("SELECT COUNT(*) FROM events WHERE ts >= ? AND kind = 'chance'")
         refs = one("SELECT COUNT(*) FROM events WHERE ts >= ? AND kind = 'ref_join'")
         top_ref = conn.execute(
@@ -125,7 +124,6 @@ def report(days: int) -> str:
         f"(задавали вопросы ИИ: {ai_users:.0f}). Возвраты внутри периода — в блоке «Удержание».",
         f"Вопросов к ИИ: {ai:.0f}" + (f", в среднем {ai / ai_users:.1f} на человека" if ai_users else ""),
         f"Анкет пройдено: {quiz:.0f}",
-        f"Расходы на ИИ: ~${cost:.2f}" + (f" (~${cost / users:.3f} на человека)" if users else ""),
         f"Расчётов «Шанс на грант»: {chances:.0f}",
         f"Пришли по приглашению: {refs:.0f}" + (f" (больше всех привёл один человек: {top_ref[1]})" if top_ref else ""),
         f"Упёрлись в дневной лимит: {limit:.0f} чел.",
@@ -299,13 +297,12 @@ def team_short(since_day: str | None = None) -> list[str]:
             for person, users in sorted(by_person.items(), key=lambda x: -len(x[1]))]
 
 
-def summary(days: int = 7) -> str:
-    """Короткий отчёт для администраторов: сколько людей пользуется ботом сейчас и что они делают. Всё числами людей.
-    Администраторы (ADMIN_IDS) в цифры не входят. Время — по Алматы (в базе ts хранится с поясом +05:00)."""
+def summary(days: int = 30) -> str:
+    """Короткий отчёт для администраторов: сколько людей пользуется ботом и что они делают. Всё числами людей.
+    Администраторы (ADMIN_IDS) в цифры не входят. Время — по Алматы (в базе ts хранится с поясом +05:00).
+    Расходы на ИИ, ошибки и разбивка по дням — в расширенной версии (/stats подробно)."""
     now = datetime.now(ALMATY_TZ)
-    today = now.strftime("%Y-%m-%d")
     since = (now - timedelta(days=days)).isoformat()
-    since30 = (now - timedelta(days=30)).isoformat()
     who, args = _not_admin()
     with _connect() as conn:
         def one(sql: str, *params) -> float:
@@ -313,70 +310,28 @@ def summary(days: int = 7) -> str:
 
         total = one(f"SELECT COUNT(DISTINCT user) FROM events WHERE {who}")
         active = one(f"SELECT COUNT(DISTINCT user) FROM events WHERE {who} AND ts >= ?", since)
-        active30 = one(f"SELECT COUNT(DISTINCT user) FROM events WHERE {who} AND ts >= ?", since30)
-        today_users = one(f"SELECT COUNT(DISTINCT user) FROM events WHERE {who} AND substr(ts, 1, 10) = ?", today)
         new = one(f"SELECT COUNT(*) FROM (SELECT user FROM events WHERE {who} GROUP BY user HAVING MIN(ts) >= ?)", since)
-        new30 = one(f"SELECT COUNT(*) FROM (SELECT user FROM events WHERE {who} GROUP BY user HAVING MIN(ts) >= ?)", since30)
 
         def people(kind: str) -> int:
             return one(f"SELECT COUNT(DISTINCT user) FROM events WHERE {who} AND ts >= ? AND kind = ?", since, kind)
 
-        quiz, ai, chance, limit = people("quiz_done"), people("ai"), people("chance"), people("limit")
-        cost = one(f"SELECT SUM(cost) FROM events WHERE {who} AND ts >= ?", since)
-        errors = one(f"SELECT COUNT(*) FROM events WHERE {who} AND ts >= ? AND kind = 'error'", since)
-        rows = conn.execute(f"SELECT DISTINCT user, substr(ts, 1, 10) FROM events WHERE {who}", args).fetchall()
+        quiz, ai, chance = people("quiz_done"), people("ai"), people("chance")
         first_day = conn.execute("SELECT MIN(substr(ts, 1, 10)) FROM events").fetchone()[0]
         # Воронка за всё время: сколько людей дошло до каждого шага (один человек считается один раз).
         funnel = [total] + [one(f"SELECT COUNT(DISTINCT user) FROM events WHERE {who} AND kind = ?", kind)
                             for kind in ("quiz_done", "chance", "ai")]
-        # Рост по дням: сколько новых людей пришло в каждый из последних дней (по первому событию человека).
-        new_by_day = dict(conn.execute(
-            f"SELECT day, COUNT(*) FROM (SELECT substr(MIN(ts), 1, 10) AS day FROM events WHERE {who} GROUP BY user) "
-            "GROUP BY day", args).fetchall())
-    # Для каждого человека — все дни, когда он заходил. Первый день = когда пришёл (новый), последующие = вернулся.
-    day_set: dict[str, set] = {}
-    for user, day in rows:
-        day_set.setdefault(user, set()).add(day)
-    first = {u: min(d) for u, d in day_set.items()}
-
-    def period(start: str, end: str) -> tuple[int, int, int]:
-        """(новых, вернувшихся, всего) за дни от start до end включительно: новый — первый визит в этом периоде,
-        вернувшийся — был раньше и снова пришёл."""
-        act = [u for u, d in day_set.items() if any(start <= x <= end for x in d)]
-        n_new = sum(1 for u in act if start <= first[u] <= end)
-        return n_new, len(act) - n_new, len(act)
-
-    def day_str(i: int) -> str:
-        return (now - timedelta(days=i)).strftime("%Y-%m-%d")
-
-    def fmt(r: tuple[int, int, int]) -> str:
-        return f"новых {r[0]} · вернулись {r[1]} · всего {r[2]}"
-
-    weekdays = ("пн", "вт", "ср", "чт", "пт", "сб", "вс")
-    users_lines = [f"Всего в боте: {total:.0f}",
-                   f"Сегодня: {fmt(period(day_str(0), day_str(0)))}",
-                   f"Вчера: {fmt(period(day_str(1), day_str(1)))}",
-                   f"За {days} дн.: {fmt(period(day_str(days - 1), day_str(0)))}",
-                   "За 30 дн.: " + fmt(period(day_str(29), day_str(0))),
-                   "", "По дням:"]
-    for i in range(days):
-        d = day_str(i)
-        wd = weekdays[(now - timedelta(days=i)).weekday()]
-        users_lines.append(f"{d[8:10]}.{d[5:7]} ({wd}): {fmt(period(d, d))}")
 
     funnel_names = ("зашли", "прошли анкету", "посчитали шанс на грант", "задали вопрос ИИ")
     funnel_lines = [f"{name}: {n:.0f}" + (f" ({n / funnel[0] * 100:.0f}%)" if i and funnel[0] else "")
                     for i, (name, n) in enumerate(zip(funnel_names, funnel))]
+
     warn = storage_warning()
-    cost_line = f"Расходы на ИИ за {days} дней: ~${cost:.2f}" + (f" (~${cost / active:.3f} на человека)" if active else "")
-    if config.AI_MODEL not in PRICES:
-        cost_line += f"\n   ⚠️ модели {config.AI_MODEL} нет в таблице цен, сумма завышена: впишите её цену в PRICES (stats.py)"
     lines = [
         "📊 Pro4U коротко (без администраторов)",
         f"Данные в базе с {first_day[8:10]}.{first_day[5:7]}.{first_day[:4]}" if first_day else "Данных пока нет",
         "",
-        "👥 ПОЛЬЗОВАТЕЛИ",
-        *users_lines,
+        f"👥 Пользователей всего: {total:.0f}",
+        f"Были за {days} дней: {active:.0f} (из них новых {new:.0f}, пришли раньше {active - new:.0f})",
         "",
         f"Что сделали за {days} дней (людей):",
         f"• прошли анкету: {quiz:.0f}",
@@ -385,27 +340,13 @@ def summary(days: int = 7) -> str:
         "",
         "Воронка (за всё время):",
         "→ ".join(f"{line}\n" for line in funnel_lines).rstrip(),
-        "",
-        cost_line,
     ]
-    if errors or limit:
-        lines.append("⚠️ " + ", ".join(p for p in (f"ошибок: {errors:.0f}" if errors else "",
-                                                  f"упёрлись в дневной лимит: {limit:.0f} чел." if limit else "") if p))
     if warn:
         lines += ["", warn]
     team = team_short(since[:10])
     if team:
         lines += ["", f"Привели люди из команды (за {days} дней):"] + team
-    # Вывод по простым правилам, без ИИ.
-    if errors:
-        verdict = f"Были ошибки ({errors:.0f}): посмотрите журнал бота."
-    elif active >= 10 and quiz < active * 0.3:
-        verdict = f"Анкету прошли только {quiz:.0f} из {active:.0f}: проверьте первый экран."
-    elif active and new == 0:
-        verdict = "Новых людей не было: пора публиковать ссылки."
-    else:
-        verdict = "Тревожных сигналов нет."
-    return "\n".join(lines + ["", "Вывод: " + verdict])
+    return "\n".join(lines)
 
 
 MONTHS_RU = ["январь", "февраль", "март", "апрель", "май", "июнь", "июль", "август", "сентябрь", "октябрь",
