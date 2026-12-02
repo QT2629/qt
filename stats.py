@@ -343,9 +343,6 @@ def summary(days: int = 30) -> str:
     ]
     if warn:
         lines += ["", warn]
-    team = team_short(since[:10])
-    if team:
-        lines += ["", f"Привели люди из команды (за {days} дней):"] + team
     return "\n".join(lines)
 
 
