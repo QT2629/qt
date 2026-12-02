@@ -602,7 +602,7 @@ async def show_stats(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None
         )
         return
     if not any(a.lower().startswith("подроб") for a in (context.args or [])):
-        await update.message.reply_text(stats.summary(7) + "\n\nВсе подробности: /stats подробно")
+        await update.message.reply_text(stats.summary() + "\n\nВсе подробности: /stats подробно")
         return
     c = profiles.counts()
     await update.message.reply_text(
@@ -646,7 +646,7 @@ async def news_test(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
 
 async def weekly_report(context: ContextTypes.DEFAULT_TYPE) -> None:
     """Каждый понедельник в 10:00 по Алматы — отчёт администраторам: новые люди, ссылки команды, возвраты."""
-    text = stats.summary(7)
+    text = stats.summary()
     for admin_id in config.ADMIN_IDS:
         try:
             await context.bot.send_message(admin_id, text)
