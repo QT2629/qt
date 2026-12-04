@@ -317,6 +317,11 @@ def summary(days: int = 30) -> str:
 
         quiz, ai, chance = people("quiz_done"), people("ai"), people("chance")
         first_day = conn.execute("SELECT MIN(substr(ts, 1, 10)) FROM events").fetchone()[0]
+        # Активные: сделали два действия или больше, в том числе в один день. Служебные записи
+        # (откуда пришёл, ошибка, лимит) действиями не считаются: бот пишет их сам.
+        repeated = conn.execute(f"SELECT COUNT(*) FROM (SELECT user FROM events WHERE {who} AND kind NOT IN "
+                                "('src_join', 'ref_join', 'src_site_page', 'error', 'limit') "
+                                "GROUP BY user HAVING COUNT(*) > 1)", args).fetchone()[0]
         # Воронка за всё время: сколько людей дошло до каждого шага (один человек считается один раз).
         funnel = [total] + [one(f"SELECT COUNT(DISTINCT user) FROM events WHERE {who} AND kind = ?", kind)
                             for kind in ("quiz_done", "chance", "ai")]
@@ -331,6 +336,7 @@ def summary(days: int = 30) -> str:
         f"Данные в базе с {first_day[8:10]}.{first_day[5:7]}.{first_day[:4]}" if first_day else "Данных пока нет",
         "",
         f"👥 Пользователей всего: {total:.0f}",
+        f"🔥 Активных пользователей: {repeated} из {total:.0f}" + (f" ({repeated / total:.0%})" if total else ""),
         f"Были за {days} дней: {active:.0f} (из них новых {new:.0f}, пришли раньше {active - new:.0f})",
         "",
         f"Что сделали за {days} дней (людей):",
